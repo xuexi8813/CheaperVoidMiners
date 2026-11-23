@@ -8,7 +8,8 @@
   "compatibilityLevel": "JAVA_8",
   "mixins": [
     "VMDVoidMinerBaseMixin",
-    "VMDVoidMinerBaseGuiMixin"
+    "VMDVoidMinerBaseGuiMixin",
+    "VMDEXRecipeStartMixin"
   ],
   "client": [],
   "server": []

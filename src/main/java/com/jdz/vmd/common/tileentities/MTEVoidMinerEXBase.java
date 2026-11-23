@@ -7,44 +7,40 @@ import static gregtech.api.enums.HatchElement.*;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
 
-import java.math.BigInteger;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
+import net.minecraftforge.common.util.Constants.NBT;
+
+import org.jetbrains.annotations.NotNull;
 
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
+import com.jdz.vmd.api.IVoidMinerOverride;
 
-import appeng.api.storage.data.IAEItemStack;
-import appeng.util.item.AEItemStack;
 import bwcrossmod.galacticgreg.MTEVoidMinerBase;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
-import gregtech.api.interfaces.IOutputBus;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
-import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
-import gregtech.api.metatileentity.implementations.MTEHatchOutputBusCompressed;
-import gregtech.api.metatileentity.implementations.MTEHatchVoidBus;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
-import gregtech.common.inventory.AEInventory;
-import gregtech.common.tileentities.machines.outputme.MTEHatchOutputBusME;
+import gregtech.api.util.shutdown.ShutDownReason;
 
 /**
- * EX 虚空采矿机基类，定制结构与产量。父类档位倍率是 byte，容不下所有 ×16 后的值，
- * 因此在 {@link #addOutputPartial} 叠乘 EX 与电压加成，保留原有惰性气体加成和批量模式。
+ * EX 虚空采矿机基类，定制结构与产量。GT 确认开工后封存已通过筛选并计入倍率的产出，
+ * 供原生多方块终端显示，并在完工时按原顺序交付。
  */
 public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extends MTEVoidMinerBase<T> {
 
@@ -56,8 +52,11 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
      */
     private static final int OUTPUT_ENHANCEMENT_FACTOR = 16;
 
-    /** 最近一次存入输出总线的矿石，仅记录身份，停机保留且不写入存档。 */
-    private ItemStack lastOutputOre;
+    /** 存档区分已封存的空计划与升级前尚未抽矿的在制批次。 */
+    private static final String OUTPUT_PLAN_TAG = "vmd$exOutputPlanned";
+
+    /** 仅标识计划是否封存；实际队列由 GT 的 mOutputItems 保存。 */
+    private boolean outputPlanned;
 
     public MTEVoidMinerEXBase(int aID, String aName, String aNameRegional, int multiplier) {
         super(aID, aName, aNameRegional, multiplier);
@@ -177,76 +176,90 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         }
     }
 
-    /**
-     * 在 GT 完成过滤和本周期的气体扣减后放大产出，不改变两者的行为。
-     * 用 long 计算，再将堆叠数量限制到 int 上限，避免溢出。仅在实际库存增加时记录矿石。
-     */
+    /** 在 GT 成功结算输入后封存产出；即使筛选结果为空，也不能在完工时再次抽矿。 */
+    public final void sealOutputPlan(IVoidMinerOverride minerOverride) {
+        if (outputPlanned) return;
+
+        final ItemStack[] outputs = minerOverride.vmd$captureExOutputs();
+        final long yieldFactor = OUTPUT_ENHANCEMENT_FACTOR * getVoltageYieldFactor();
+        for (ItemStack output : outputs) applyOutputYield(output, yieldFactor);
+        mOutputItems = outputs;
+        outputPlanned = true;
+    }
+
+    /** 没有计划的旧在制批次及独立 vmtweak 路径仍在完工时放大产量。 */
     @Override
     public void addOutputPartial(ItemStack stack) {
-        if (stack != null) {
-            final long enhanced = (long) stack.stackSize * OUTPUT_ENHANCEMENT_FACTOR * getVoltageYieldFactor();
-            stack.stackSize = (int) Math.min(enhanced, Integer.MAX_VALUE);
-        }
-
-        final ItemStack ore = !GTUtility.isStackInvalid(stack) && stack.stackSize > 0 ? stack.copy() : null;
-        final List<IOutputBus> busses = ore == null ? Collections.emptyList() : getOutputBusses();
-        if (ore != null) {
-            ore.stackSize = 1;
-        }
-        final IAEItemStack aeOre = AEItemStack.create(ore);
-        final BigInteger[] before = new BigInteger[busses.size()];
-        for (int i = 0; i < before.length; i++) {
-            before[i] = countStoredOre(busses.get(i), ore, aeOre);
-        }
-
+        if (stack != null) applyOutputYield(stack, OUTPUT_ENHANCEMENT_FACTOR * getVoltageYieldFactor());
         super.addOutputPartial(stack);
+    }
 
-        // 父类会扣减已输出和已销毁的数量，因此仅依据同一总线内的矿石增量判断是否入仓。
-        for (int i = 0; i < before.length; i++) {
-            if (countStoredOre(busses.get(i), ore, aeOre).compareTo(before[i]) > 0) {
-                lastOutputOre = ore;
-                break;
-            }
+    /** 用 long 叠乘 GT 已计入档位和惰性气体的数量，并保留原有 int 上限。 */
+    private static void applyOutputYield(ItemStack output, long yieldFactor) {
+        output.stackSize = (int) Math.min((long) output.stackSize * yieldFactor, Integer.MAX_VALUE);
+    }
+
+    /** 按原抽矿顺序交给 GT 的逐堆尝试输出，不走合批输出，也不再次叠乘倍率。 */
+    @Override
+    public boolean addItemOutputs(@NotNull ItemStack[] outputs) {
+        if (!outputPlanned) return super.addItemOutputs(outputs);
+
+        boolean allEjected = true;
+        for (ItemStack output : outputs) {
+            if (output == null) continue;
+            final ItemStack remaining = output.copy();
+            super.addOutputPartial(remaining);
+            allEjected &= remaining.stackSize == 0;
+        }
+        return allEjected;
+    }
+
+    @Override
+    protected void outputAfterRecipe() {
+        if (!outputPlanned) {
+            super.outputAfterRecipe();
+            return;
+        }
+        outputPlanned = false;
+        updateSlots();
+    }
+
+    @Override
+    public void stopMachine(@NotNull ShutDownReason reason) {
+        super.stopMachine(reason);
+        outputPlanned = false;
+    }
+
+    @Override
+    public void saveNBTData(NBTTagCompound tag) {
+        super.saveNBTData(tag);
+        if (outputPlanned) {
+            tag.setBoolean(OUTPUT_PLAN_TAG, true);
+        } else {
+            tag.removeTag(OUTPUT_PLAN_TAG);
         }
     }
 
-    /** 按输出总线的存储形式统计同一物品、损伤值和 NBT 的数量，不读取其他矿石。 */
-    private static BigInteger countStoredOre(IOutputBus bus, ItemStack ore, IAEItemStack aeOre) {
-        // 锁定槽是销毁过滤条件，不是实际输出库存。
-        if (bus instanceof MTEHatchVoidBus) return BigInteger.ZERO;
-        if (bus instanceof MTEHatchOutputBusME meBus) {
-            return BigInteger.valueOf(
-                meBus.getProvider()
-                    .getCachedAmount(aeOre));
-        }
-        if (bus instanceof MTEHatchOutputBusCompressed compressedBus) {
-            final AEInventory inventory = compressedBus.getAEInventory();
-            // UXV 量子总线单槽就可接近 Long.MAX_VALUE，同种矿石占多个槽时合计可能超出 long。
-            BigInteger count = BigInteger.ZERO;
-            for (int slot = 0; slot < inventory.getSlots(); slot++) {
-                final IAEItemStack stored = inventory.getAEStackInSlot(slot);
-                if (stored != null && aeOre.isSameType(stored)) {
-                    count = count.add(BigInteger.valueOf(stored.getStackSize()));
-                }
-            }
-            return count;
-        }
+    @Override
+    public void loadNBTData(NBTTagCompound tag) {
+        super.loadNBTData(tag);
+        outputPlanned = mMaxProgresstime > 0 && tag.getBoolean(OUTPUT_PLAN_TAG);
+        if (!outputPlanned) return;
 
-        long count = 0;
-        if (bus instanceof MTEHatchOutputBus ordinaryBus) {
-            for (int slot = 0; slot < ordinaryBus.getSizeInventory(); slot++) {
-                final ItemStack stored = ordinaryBus.getStackInSlot(slot);
-                if (stored != null && ore.isItemEqual(stored) && ItemStack.areItemStackTagsEqual(ore, stored)) {
-                    count += stored.stackSize;
-                }
-            }
+        // GT 的 loadItem 会矿辞统一；从原有记录恢复准确的物品、损伤值和 NBT。
+        final int count = tag.getInteger("mOutputItemsLength");
+        if (count == 0) {
+            mOutputItems = GTValues.emptyItemStackArray;
+            return;
         }
-        return BigInteger.valueOf(count);
-    }
-
-    /** @return 最近一次实际存入输出总线的矿石副本，数量为 1；尚未产出时返回 null。 */
-    public ItemStack getLastOutputOre() {
-        return lastOutputOre == null ? null : lastOutputOre.copy();
+        for (int i = 0; i < count; i++) {
+            final NBTTagCompound rawOutput = tag.getCompoundTag("mOutputItem" + i);
+            final ItemStack output = ItemStack.loadItemStackFromNBT(rawOutput);
+            if (output != null && rawOutput.hasKey("Count", NBT.TAG_INT)) {
+                output.stackSize = rawOutput.getInteger("Count");
+            }
+            mOutputItems[i] = output;
+        }
     }
 
     /**

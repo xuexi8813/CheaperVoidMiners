@@ -370,7 +370,59 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
 
     // endregion
 
-    // region 产出筛选
+    // region 产出筛选与 EX 批次采样
+
+    /** Non-null only while the successful EX recipe is gathering its outputs without ejecting them. */
+    @Unique
+    private List<ItemStack> vmd$capturedOutputs;
+
+    /** Calls the same GT draw and filter loop used by unplanned batches at completion. */
+    @Shadow(remap = false)
+    private void handleOutputs() {
+        throw new AssertionError();
+    }
+
+    @Unique
+    @Override
+    public ItemStack[] vmd$captureExOutputs() {
+        List<ItemStack> outputs = new ArrayList<>();
+        vmd$capturedOutputs = outputs;
+        try {
+            handleOutputs();
+        } finally {
+            vmd$capturedOutputs = null;
+            vmd$batchSelections = null;
+        }
+        return outputs.toArray(new ItemStack[0]);
+    }
+
+    /** Diverts only the sampled EX stacks; legacy and non-EX calls keep their virtual dispatch. */
+    @Redirect(
+        method = "handleOutputs",
+        at = @At(
+            value = "INVOKE",
+            target = "Lbwcrossmod/galacticgreg/MTEVoidMinerBase;addOutputPartial(Lnet/minecraft/item/ItemStack;)V"),
+        require = 1,
+        allow = 1,
+        remap = false)
+    private void vmd$captureOutput(MTEVoidMinerBase<?> miner, ItemStack output) {
+        if (vmd$capturedOutputs != null) {
+            vmd$capturedOutputs.add(output);
+        } else {
+            miner.addOutputPartial(output);
+        }
+    }
+
+    /** Leaves the original slot update at completion instead of adding another update at recipe start. */
+    @Redirect(
+        method = "handleOutputs",
+        at = @At(value = "INVOKE", target = "Lbwcrossmod/galacticgreg/MTEVoidMinerBase;updateSlots()V"),
+        require = 1,
+        allow = 1,
+        remap = false)
+    private void vmd$updateSlotsAfterOutput(MTEVoidMinerBase<?> miner) {
+        if (vmd$capturedOutputs == null) miner.updateSlots();
+    }
 
     /** Delegates to GT's existing matcher, including its material extension, for non-EX machines. */
     @Shadow(remap = false)

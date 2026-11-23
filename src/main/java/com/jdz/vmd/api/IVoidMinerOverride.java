@@ -1,5 +1,7 @@
 package com.jdz.vmd.api;
 
+import net.minecraft.item.ItemStack;
+
 import com.jdz.vmd.common.tileentities.ExVoidMinerFilter.Operation;
 import com.jdz.vmd.common.tileentities.ExVoidMinerFilter.View;
 
@@ -39,4 +41,7 @@ public interface IVoidMinerOverride {
 
     /** Applies an EX filter action only if its revision and row still identify the current server table. */
     void vmd$applyExFilterAction(long revision, int row, Operation operation);
+
+    /** Samples GT's filtered EX outputs after a successful server recipe start, without writing to output buses. */
+    ItemStack[] vmd$captureExOutputs();
 }
