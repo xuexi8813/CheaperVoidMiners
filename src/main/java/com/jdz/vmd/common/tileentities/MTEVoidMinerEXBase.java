@@ -7,6 +7,7 @@ import static gregtech.api.enums.HatchElement.*;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -176,15 +177,22 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         }
     }
 
-    /** 在 GT 成功结算输入后封存产出；即使筛选结果为空，也不能在完工时再次抽矿。 */
-    public final void sealOutputPlan(IVoidMinerOverride minerOverride) {
+    /** 在 GT 成功结算输入后，用关窗前的输入封存产出，即使结果为空也不再抽矿。 */
+    public final void sealOutputPlan(IVoidMinerOverride minerOverride, ArrayList<ItemStack> inputs) {
         if (outputPlanned) return;
 
-        final ItemStack[] outputs = minerOverride.vmd$captureExOutputs();
+        final ItemStack[] outputs = minerOverride.vmd$captureExOutputs(inputs);
         final long yieldFactor = OUTPUT_ENHANCEMENT_FACTOR * getVoltageYieldFactor();
         for (ItemStack output : outputs) applyOutputYield(output, yieldFactor);
         mOutputItems = outputs;
         outputPlanned = true;
+    }
+
+    /** 供终端在服务端区分已封存的空批与尚未封存的旧批。 */
+    public final boolean hasEmptyOutputPlan() {
+        return getBaseMetaTileEntity().isServerSide() && mMaxProgresstime > 0
+            && outputPlanned
+            && (mOutputItems == null || mOutputItems.length == 0);
     }
 
     /** 没有计划的旧在制批次及独立 vmtweak 路径仍在完工时放大产量。 */

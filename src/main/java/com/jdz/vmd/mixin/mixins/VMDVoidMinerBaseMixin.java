@@ -376,6 +376,10 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     @Unique
     private List<ItemStack> vmd$capturedOutputs;
 
+    /** Raw inputs copied before GT closed the ME slots, scoped to the output capture below. */
+    @Unique
+    private ArrayList<ItemStack> vmd$capturedInputs;
+
     /** Calls the same GT draw and filter loop used by unplanned batches at completion. */
     @Shadow(remap = false)
     private void handleOutputs() {
@@ -384,16 +388,31 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
 
     @Unique
     @Override
-    public ItemStack[] vmd$captureExOutputs() {
+    public ItemStack[] vmd$captureExOutputs(ArrayList<ItemStack> inputs) {
         List<ItemStack> outputs = new ArrayList<>();
         vmd$capturedOutputs = outputs;
+        vmd$capturedInputs = inputs;
         try {
             handleOutputs();
         } finally {
+            vmd$capturedInputs = null;
             vmd$capturedOutputs = null;
             vmd$batchSelections = null;
         }
         return outputs.toArray(new ItemStack[0]);
+    }
+
+    /** Feeds the same GT ore filter from the snapshot during capture, or from live inputs at completion. */
+    @Redirect(
+        method = "handleOutputs",
+        at = @At(
+            value = "INVOKE",
+            target = "Lbwcrossmod/galacticgreg/MTEVoidMinerBase;getStoredInputs()Ljava/util/ArrayList;"),
+        require = 1,
+        allow = 1,
+        remap = false)
+    private ArrayList<ItemStack> vmd$readOutputInputs(MTEVoidMinerBase<?> miner) {
+        return vmd$capturedInputs != null ? vmd$capturedInputs : miner.getStoredInputs();
     }
 
     /** Diverts only the sampled EX stacks; legacy and non-EX calls keep their virtual dispatch. */

@@ -127,3 +127,4 @@ vmd.gui.override.error=No ore data for the target dimension.
 vmd.gui.override.end_asteroids=T0: End Asteroids (same as The End)
 vmd.gui.filter.loading=Loading ore filter...
 vmd.gui.filter.no_ores=No ores available. Use a Dimension Display block to select a target.
+vmd.gui.ex.empty_output_plan=No matching ores this batch
