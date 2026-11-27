@@ -10,7 +10,7 @@ A Cheaper Void Miners fork for GTNH 2.9.0/2.9.1, with early-game void mining, fi
 
 ### 虚空矿机 EX I / II / III（多方块）
 
-- LV / HV / IV 档，沿用上游 `TIER_MULTIPLIER`（4 / 8 / 16），产量额外 ×16。
+- LV / HV / IV 档：沿用上游 `TIER_MULTIPLIER`（4 / 8 / 16）与基础 ×16 加强，机器每升一档（EX I→II→III）产量再 ×64。无气体、无电压加成时基础产能 128 / 8192 / 524288 个矿石/秒。
 - 取最高单仓电压档：每高于本机一级，产量 ×4；低于或等于本机档位不加成。与 ×16、气体和批量叠乘。仅算电压加成：EX I 用 HV 仓 ×16、UV 仓 ×16384；EX III 用 UV 仓 ×64。
 - 输入惰性气体可增产：氖 ×4 / 氪 ×8 / 氙 ×16 / 鿫 ×64。
 - 沿用 GT 虚空矿机机制，支持维度覆写与白名单/黑名单。

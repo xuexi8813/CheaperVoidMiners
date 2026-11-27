@@ -53,6 +53,24 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
      */
     private static final int OUTPUT_ENHANCEMENT_FACTOR = 16;
 
+    /** 本机完整产量倍率：EX 加强 ×16 × 机器升级项 × 电压项，超 long 时饱和，最终仍由 {@link #applyOutputYield} 按 int 上限截断。 */
+    private long getTotalYieldFactor() {
+        final long base = (long) OUTPUT_ENHANCEMENT_FACTOR * getMachineUpgradeFactor();
+        final long voltage = getVoltageYieldFactor();
+        if (base > Long.MAX_VALUE / voltage) return Long.MAX_VALUE;
+        return base * voltage;
+    }
+
+    /**
+     * 机器升级项：每升一档 EX 机器（EX I→II→III）产量 ×64。上游 TIER_MULTIPLIER 自带每档 ×2（4/8/16），
+     * 此处乘 32^rung（2^5rung，rung = (档位 − LV)/2）抵消后，纯机器升级提升恰为每档 ×64。
+     * rung 上界按 GT 最高档 15 计为 7，位移 ≤ 35，long 空间安全。
+     */
+    private long getMachineUpgradeFactor() {
+        final int rung = (getMinTier() - 1) / 2;
+        return 1L << (5 * rung);
+    }
+
     /** 存档区分已封存的空计划与升级前尚未抽矿的在制批次。 */
     private static final String OUTPUT_PLAN_TAG = "vmd$exOutputPlanned";
 
@@ -129,7 +147,9 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
                 createGasString(EnumChatFormatting.DARK_AQUA, StatCollector.translateToLocal("vmd.ex.gas.xenon"), 16))
             .addInfo(
                 createGasString(EnumChatFormatting.BLUE, StatCollector.translateToLocal("vmd.ex.gas.oganesson"), 64))
-            .addInfo(StatCollector.translateToLocalFormatted("vmd.ex.output", 32 * this.TIER_MULTIPLIER))
+            .addInfo(
+                StatCollector
+                    .translateToLocalFormatted("vmd.ex.output", 32L * this.TIER_MULTIPLIER * getMachineUpgradeFactor()))
             .addInfo(StatCollector.translateToLocal("vmd.ex.output.voltage"))
             .addInfo(StatCollector.translateToLocal("vmd.ex.whitelist.item"))
             .addInfo(StatCollector.translateToLocal("vmd.ex.whitelist.toggle"))
@@ -182,7 +202,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         if (outputPlanned) return;
 
         final ItemStack[] outputs = minerOverride.vmd$captureExOutputs(inputs);
-        final long yieldFactor = OUTPUT_ENHANCEMENT_FACTOR * getVoltageYieldFactor();
+        final long yieldFactor = getTotalYieldFactor();
         for (ItemStack output : outputs) applyOutputYield(output, yieldFactor);
         mOutputItems = outputs;
         outputPlanned = true;
@@ -198,7 +218,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
     /** 没有计划的旧在制批次及独立 vmtweak 路径仍在完工时放大产量。 */
     @Override
     public void addOutputPartial(ItemStack stack) {
-        if (stack != null) applyOutputYield(stack, OUTPUT_ENHANCEMENT_FACTOR * getVoltageYieldFactor());
+        if (stack != null) applyOutputYield(stack, getTotalYieldFactor());
         super.addOutputPartial(stack);
     }
 
