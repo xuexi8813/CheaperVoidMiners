@@ -51,9 +51,9 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
     /**
      * EX 固定产量倍率，乘在父类已计入档位和惰性气体加成的堆叠量上。
      */
-    private static final int OUTPUT_ENHANCEMENT_FACTOR = 16;
+    private static final int OUTPUT_ENHANCEMENT_FACTOR = 24;
 
-    /** 本机完整产量倍率：EX 加强 ×16 × 机器升级项 × 电压项，超 long 时饱和，最终仍由 {@link #applyOutputYield} 按 int 上限截断。 */
+    /** 本机完整产量倍率：EX 加强 ×24 × 机器升级项 × 电压项，超 long 时饱和，最终仍由 {@link #applyOutputYield} 按 int 上限截断。 */
     private long getTotalYieldFactor() {
         final long base = (long) OUTPUT_ENHANCEMENT_FACTOR * getMachineUpgradeFactor();
         final long voltage = getVoltageYieldFactor();
@@ -149,7 +149,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
                 createGasString(EnumChatFormatting.BLUE, StatCollector.translateToLocal("vmd.ex.gas.oganesson"), 64))
             .addInfo(
                 StatCollector
-                    .translateToLocalFormatted("vmd.ex.output", 32L * this.TIER_MULTIPLIER * getMachineUpgradeFactor()))
+                    .translateToLocalFormatted("vmd.ex.output", 48L * this.TIER_MULTIPLIER * getMachineUpgradeFactor()))
             .addInfo(StatCollector.translateToLocal("vmd.ex.output.voltage"))
             .addInfo(StatCollector.translateToLocal("vmd.ex.whitelist.item"))
             .addInfo(StatCollector.translateToLocal("vmd.ex.whitelist.toggle"))
