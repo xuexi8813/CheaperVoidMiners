@@ -8,6 +8,7 @@ import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -20,6 +21,7 @@ import net.minecraftforge.common.util.Constants.NBT;
 
 import org.jetbrains.annotations.NotNull;
 
+import com.google.common.collect.Iterables;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
@@ -31,9 +33,11 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.structure.error.StructureErrors;
+import gregtech.api.util.ExoticEnergyInputHelper;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
@@ -121,7 +125,9 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
             .addElement('G', ofFrame(getMaterials()))
             .addElement(
                 'H',
-                buildHatchAdder(clazz).atLeast(InputHatch, OutputBus, InputBus, Maintenance, Energy)
+                // Energy.or(ExoticEnergy)：GT 多能量形态机器（吸热冰箱、放热炉等）的统一写法，把多安/无线/激光隧道仓
+                // 经 ExoticEnergyInputHelper 注册表一并收进 mExoticEnergyHatches；atLeast 是接受集合，不含数量下限。
+                buildHatchAdder(clazz).atLeast(InputHatch, OutputBus, InputBus, Maintenance, Energy.or(ExoticEnergy))
                     .hint(1)
                     .casingIndex(getControllerTextureIndex())
                     .buildAndChain(
@@ -192,9 +198,32 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
     public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack, List<StructureError> errors) {
         if (!checkPiece("main", 1, 6, 0, errors)) return;
         checkHatches(errors);
-        if (GTUtility.getTier(getMaxInputVoltage()) < getMinTier()) {
+        if (getMaxEnergyHatchTier() < getMinTier()) {
             errors.add(StructureErrors.energyHatchTierTooLow(getMinTier()));
         }
+    }
+
+    /**
+     * 父类 {@link MTEVoidMinerBase#checkHatches} 的能源仓存在性检查（checkHasEnergyHatch）只数普通能源仓，
+     * 而多安/无线/激光隧道仓由 ExoticEnergy 元素收进 mExoticEnergyHatches，"仅摆异构仓"会被误判缺能源仓。
+     * 改用 GT 自身支持异构能源仓的 checkHasAnyEnergy（两个列表任一非空即通过，同吸热冰箱的做法），
+     * 其余检查保持与父类一致。
+     */
+    @Override
+    protected void checkHatches(List<StructureError> errors) {
+        checkHasAnyEnergy(errors);
+        checkOneMaintenanceHatch(errors);
+        checkHasOutputBus(errors);
+    }
+
+    /**
+     * 对齐 GT 的 MTEExtendedPowerMultiBlockBase 供电路径：普通仓与异构仓统一经
+     * {@link ExoticEnergyInputHelper#drainEnergy} 抽电。默认实现（MTEMultiBlockBase#drainEnergyInput）
+     * 只抽普通仓，异构仓的储能永远抽不到、形同虚设。
+     */
+    @Override
+    public boolean drainEnergyInput(long aEU) {
+        return ExoticEnergyInputHelper.drainEnergy(aEU, Iterables.concat(mEnergyHatches, mExoticEnergyHatches));
     }
 
     /** 在 GT 成功结算输入后，用关窗前的输入封存产出，即使结果为空也不再抽矿。 */
@@ -291,21 +320,40 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
     }
 
     /**
-     * 能源仓中的最高单仓输入电压档（GT 标准电压索引，LV..UHV 乃至更高）。
-     * 取"最高单仓档"而非 {@link #getMaxInputVoltage()} 的求和口径——多个低档仓求和会虚增电压档，
-     * 与本 mod 虚空流体钻机 {@code MTEVoidFluidDrillerBase#getMaxEnergyHatchTier()} 同语义；
-     * 无有效能源仓时返回失败档 -1（与钻机一致，见 {@link #getVoltageYieldFactor} 的调用时机论证）。
+     * 有效电压档：普通能源仓与异构能源仓（多安/无线/激光隧道仓）统一参与折算后的最高电压档
+     * （GT 标准电压索引，LV..UHV 乃至更高）。动机：GT 超频公式为 floor(log4(功率))——把同电压档能源仓的
+     * 工作安培（maxWorkingAmperesIn，普通仓 2A、多安/隧道仓为标称安培）求和，每 ×4 折算该组 +1 档、
+     * 单档提升最多 +2 的既定语义；不同电压档的安培不合并，各组有效档 = 电压档 + 提升量，取各组最大值。
+     * 无有效能源仓时返回失败档 -1（与流体钻机同语义，见 {@link #getVoltageYieldFactor} 的调用时机论证）。
      */
     private int getMaxEnergyHatchTier() {
-        int maxTier = -1;
+        final Map<Long, Long> ampsByVoltage = new HashMap<>();
         for (MTEHatchEnergy hatch : GTUtility.validMTEList(mEnergyHatches)) {
-            maxTier = Math.max(maxTier, (int) hatch.getInputTier());
+            accumulateGroupAmps(ampsByVoltage, hatch);
+        }
+        for (MTEHatch hatch : GTUtility.validMTEList(mExoticEnergyHatches)) {
+            accumulateGroupAmps(ampsByVoltage, hatch);
+        }
+        int maxTier = -1;
+        for (Map.Entry<Long, Long> group : ampsByVoltage.entrySet()) {
+            // 同档安培每 ×4 折 +1 档（floor(log4)），单档最多 +2；0..3 安培自然折为 0 档提升。
+            long amps = group.getValue();
+            int boost = 0;
+            while ((amps >>= 2) > 0 && boost < 2) boost++;
+            maxTier = Math.max(maxTier, GTUtility.getTier(group.getKey()) + boost);
         }
         return maxTier;
     }
 
+    /** 把单个能源仓按输入电压归组并累加工作安培：同档求和，不同档互不影响。 */
+    private static void accumulateGroupAmps(Map<Long, Long> ampsByVoltage, MTEHatch hatch) {
+        final long voltage = hatch.getBaseMetaTileEntity()
+            .getInputVoltage();
+        ampsByVoltage.merge(voltage, hatch.maxWorkingAmperesIn(), Long::sum);
+    }
+
     /**
-     * 最高单仓电压每超本机一档，产量乘 4；单仓不足或失效时不加成，即使总电压曾通过结构校验。
+     * 有效电压档（{@link #getMaxEnergyHatchTier()} 的分组折算口径）每高于本机一级，产量乘 4；无有效档时不加成。
      * GT 最高档为 15，本机最低为 LV（1），因此最大左移 28 位。
      */
     private long getVoltageYieldFactor() {
