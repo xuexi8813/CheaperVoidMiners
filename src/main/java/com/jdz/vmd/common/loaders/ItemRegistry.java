@@ -51,23 +51,23 @@ public class ItemRegistry {
         ItemRegistry.VoidFluidDrillerIron = new MTEVoidFluidDrillers.VoidFluidDrillerIron(
             MetaTileEntityIDs.VoidFluidDrillerIron.ID,
             "VoidFluidDrillerIron",
-            "Void Fluid Driller (Iron)").getStackForm(1L);
+            "Void Fluid Driller I").getStackForm(1L);
         ItemRegistry.VoidFluidDrillerSteel = new MTEVoidFluidDrillers.VoidFluidDrillerSteel(
             MetaTileEntityIDs.VoidFluidDrillerSteel.ID,
             "VoidFluidDrillerSteel",
-            "Void Fluid Driller (Steel)").getStackForm(1L);
+            "Void Fluid Driller II").getStackForm(1L);
         ItemRegistry.VoidFluidDrillerTitanium = new MTEVoidFluidDrillers.VoidFluidDrillerTitanium(
             MetaTileEntityIDs.VoidFluidDrillerTitanium.ID,
             "VoidFluidDrillerTitanium",
-            "Void Fluid Driller (Titanium)").getStackForm(1L);
+            "Void Fluid Driller III").getStackForm(1L);
         ItemRegistry.VoidFluidDrillerNaquadah = new MTEVoidFluidDrillers.VoidFluidDrillerNaquadah(
             MetaTileEntityIDs.VoidFluidDrillerNaquadah.ID,
             "VoidFluidDrillerNaquadah",
-            "Void Fluid Driller (Naquadah)").getStackForm(1L);
+            "Void Fluid Driller IV").getStackForm(1L);
         ItemRegistry.VoidFluidDrillerInfinity = new MTEVoidFluidDrillers.VoidFluidDrillerInfinity(
             MetaTileEntityIDs.VoidFluidDrillerInfinity.ID,
             "VoidFluidDrillerInfinity",
-            "Void Fluid Driller (Infinity)").getStackForm(1L);
+            "Void Fluid Driller V").getStackForm(1L);
 
         ItemRegistry.VoidFluidPumpWooden = new MTEVoidFluidPumpWooden(
             MetaTileEntityIDs.VoidFluidPumpWooden.ID,

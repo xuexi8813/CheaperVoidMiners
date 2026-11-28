@@ -2,11 +2,11 @@
 gt.blockmachines.voidminerex1.name=Void Miner EX I
 gt.blockmachines.voidminerex2.name=Void Miner EX II
 gt.blockmachines.voidminerex3.name=Void Miner EX III
-gt.blockmachines.voidfluiddrilleriron.name=Void Fluid Driller (Iron)
-gt.blockmachines.voidfluiddrillersteel.name=Void Fluid Driller (Steel)
-gt.blockmachines.voidfluiddrillertitanium.name=Void Fluid Driller (Titanium)
-gt.blockmachines.voidfluiddrillernaquadah.name=Void Fluid Driller (Naquadah)
-gt.blockmachines.voidfluiddrillerinfinity.name=Void Fluid Driller (Infinity)
+gt.blockmachines.voidfluiddrilleriron.name=Void Fluid Driller I
+gt.blockmachines.voidfluiddrillersteel.name=Void Fluid Driller II
+gt.blockmachines.voidfluiddrillertitanium.name=Void Fluid Driller III
+gt.blockmachines.voidfluiddrillernaquadah.name=Void Fluid Driller IV
+gt.blockmachines.voidfluiddrillerinfinity.name=Void Fluid Driller V
 gt.blockmachines.voidfluidpumpwooden.name=Wooden Void Fluid Pump
 gt.blockmachines.surfaceplanetarygassiphon.name=Surface Planetary Gas Siphon
 

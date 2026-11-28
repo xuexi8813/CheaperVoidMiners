@@ -2,11 +2,11 @@
 gt.blockmachines.voidminerex1.name=虚空矿机 EX I
 gt.blockmachines.voidminerex2.name=虚空矿机 EX II
 gt.blockmachines.voidminerex3.name=虚空矿机 EX III
-gt.blockmachines.voidfluiddrilleriron.name=虚空流体钻机（铁）
-gt.blockmachines.voidfluiddrillersteel.name=虚空流体钻机（钢）
-gt.blockmachines.voidfluiddrillertitanium.name=虚空流体钻机（钛）
-gt.blockmachines.voidfluiddrillernaquadah.name=虚空流体钻机（硅岩）
-gt.blockmachines.voidfluiddrillerinfinity.name=虚空流体钻机（无尽）
+gt.blockmachines.voidfluiddrilleriron.name=虚空流体钻机 I
+gt.blockmachines.voidfluiddrillersteel.name=虚空流体钻机 II
+gt.blockmachines.voidfluiddrillertitanium.name=虚空流体钻机 III
+gt.blockmachines.voidfluiddrillernaquadah.name=虚空流体钻机 IV
+gt.blockmachines.voidfluiddrillerinfinity.name=虚空流体钻机 V
 gt.blockmachines.voidfluidpumpwooden.name=木质虚空流体泵
 gt.blockmachines.surfaceplanetarygassiphon.name=地表行星气体钻机
 
