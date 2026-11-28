@@ -32,6 +32,7 @@ import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
+import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
@@ -352,13 +353,25 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         ampsByVoltage.merge(voltage, hatch.maxWorkingAmperesIn(), Long::sum);
     }
 
+    /** 电压产量加成系数：EX III（IV 档机）每档 ×24，EX I/II 每档 ×8。 */
+    private int getVoltageBoostPerTier() {
+        return getMinTier() == VoltageIndex.IV ? 24 : 8;
+    }
+
     /**
-     * 有效电压档（{@link #getMaxEnergyHatchTier()} 的分组折算口径）每高于本机一级，产量乘 4；无有效档时不加成。
-     * GT 最高档为 15，本机最低为 LV（1），因此最大左移 28 位。
+     * 有效电压档（{@link #getMaxEnergyHatchTier()} 的分组折算口径）每高于本机一级，产量乘
+     * {@link #getVoltageBoostPerTier()}（EX I/II ×8、EX III ×24）；无有效档时不加成。
+     * GT 最高档为 15，本机最低为 LV（1），diff 上界为 14，此时 24^14 已超 long，保留饱和逻辑封顶。
      */
     private long getVoltageYieldFactor() {
         final int diff = Math.max(0, getMaxEnergyHatchTier() - getMinTier());
-        return 1L << (2L * diff);
+        final int boost = getVoltageBoostPerTier();
+        long factor = 1L;
+        for (int i = 0; i < diff; i++) {
+            if (factor > Long.MAX_VALUE / boost) return Long.MAX_VALUE;
+            factor *= boost;
+        }
+        return factor;
     }
 
     /** 复刻 GT5u 5.09.51.x 的气体提示行构建（钉定版本 5.09.54.x（275）已改用 markdown 描述页，该方法不复存在）。 */
