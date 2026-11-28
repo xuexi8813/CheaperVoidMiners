@@ -218,6 +218,11 @@ public final class ExVoidMinerFilterPanel {
         private int ticksUntilRequest;
         /** Last snapshot sent on this panel opening; null ensures a fresh snapshot on re-open. */
         private View sent;
+        /**
+         * Reject-counter epoch at the last push; an advance means a request was refused and the client must be
+         * re-corrected.
+         */
+        private int sentEpoch;
         /** Coalesces read-only requests without touching the machine on the network thread. */
         private final AtomicBoolean resendRequested = new AtomicBoolean();
         /** MUI callback that swaps and initializes the grid subtree in the existing panel. */
@@ -273,12 +278,17 @@ public final class ExVoidMinerFilterPanel {
             if (replacedTable) updateGrid.accept(createOreGrid(this, search, next));
         }
 
-        /** Publishes the first view, later changes, or a requested resend from the server container tick. */
+        /**
+         * Publishes the first view, later changes, a requested resend, or a corrective push after a rejected action.
+         */
         @Override
         public void detectAndSendChanges(boolean init) {
             boolean resend = resendRequested.getAndSet(false);
             View next = miner.vmd$getExFilterView();
-            if (!init && !resend && next.equals(sent)) return;
+            int epoch = miner.vmd$getExFilterSyncEpoch();
+            // The view is unchanged after a rejection, so only the epoch tells us the client's optimistic
+            // toggle was refused and needs the authoritative snapshot again.
+            if (!init && !resend && epoch == sentEpoch && next.equals(sent)) return;
             syncToClient(SNAPSHOT, buffer -> {
                 buffer.writeLong(next.revision);
                 buffer.writeBoolean(next.blacklist);
@@ -292,6 +302,7 @@ public final class ExVoidMinerFilterPanel {
                 }
             });
             sent = next;
+            sentEpoch = epoch;
         }
 
         /** Send only fixed-size action data, with no client-supplied item identity or selection state. */

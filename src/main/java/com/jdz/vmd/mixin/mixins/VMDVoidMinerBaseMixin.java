@@ -116,6 +116,13 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     @Unique
     private String vmd$exMarker;
 
+    /**
+     * Session-only counter incremented whenever an EX filter action is rejected, so the panel can
+     * push a corrective snapshot over the client's optimistic toggle; intentionally not persisted.
+     */
+    @Unique
+    private int vmd$exFilterSyncEpoch = 0;
+
     // endregion
 
     protected VMDVoidMinerBaseMixin(String aName) {
@@ -241,20 +248,41 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     @Unique
     private void vmd$resolveExDropMap(String marker) {
         dimensionDef = DimensionDef.getDefForWorld(getBaseMetaTileEntity().getWorld());
+        String target = marker == null ? null : DimensionHelper.ABBR_TO_INTERNAL.get(marker);
+        if (target != null && vmd$tryApplyExDropMap(target)) {
+            canVoidMine = true;
+            vmd$exMarker = marker;
+            vmd$lastDimOverride = marker;
+            vmd$warning = "";
+            vmd$exFilter = new ExVoidMinerFilter(++vmd$exRevision, dropMap.getOres());
+            return;
+        }
+        if (marker != null && vmd$exFilter != null) {
+            // 解析失败但已有旧表：整体保留旧表与 revision，避免静默换表导致客户端过滤视图与勾选投影跳变。
+            String reason = target == null ? "unknown override abbreviation" : "empty or weightless distribution";
+            GTUtility.ItemId[] keptOres = dropMap == null ? null : dropMap.getOres();
+            VMD$LOG.debug(
+                "EX override '{}' failed to resolve ({}); keeping table '{}' with {} rows at revision {}",
+                marker,
+                reason,
+                vmd$lastDimOverride,
+                keptOres == null ? 0 : keptOres.length,
+                vmd$exRevision);
+            // 记录该 marker 已处理，refresh 不会每 tick 重走失败分支并重复解析、刷日志。
+            vmd$exMarker = marker;
+            return;
+        }
+        // 无覆写（marker == null）或首次构建失败：回退到机器实际维度矿表或空表。
         dropMap = null;
         extraDropMap = null;
         totalWeight = 0;
-
-        String target = marker == null ? null : DimensionHelper.ABBR_TO_INTERNAL.get(marker);
-        boolean validOverride = target != null && vmd$tryApplyExDropMap(target);
         boolean canMineActualDimension = dimensionDef != null && dimensionDef.canBeVoidMined();
-        canVoidMine = validOverride || canMineActualDimension;
-        if (!validOverride && canMineActualDimension) vmd$tryApplyExDropMap(dimensionDef.getDimensionName());
+        canVoidMine = canMineActualDimension;
+        if (canMineActualDimension) vmd$tryApplyExDropMap(dimensionDef.getDimensionName());
 
         vmd$exMarker = marker;
-        vmd$lastDimOverride = validOverride ? marker : "None";
-        vmd$warning = marker == null || validOverride ? ""
-            : dropMap != null ? "vmd.gui.override.failed" : "vmd.gui.override.error";
+        vmd$lastDimOverride = "None";
+        vmd$warning = marker == null ? "" : dropMap != null ? "vmd.gui.override.failed" : "vmd.gui.override.error";
         vmd$exFilter = new ExVoidMinerFilter(++vmd$exRevision, dropMap == null ? null : dropMap.getOres());
     }
 
@@ -554,7 +582,17 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     public void vmd$applyExFilterAction(long revision, int row, Operation operation) {
         if (!vmd$isEx() || !getBaseMetaTileEntity().isServerSide()) return;
         vmd$refreshExDropMap();
-        if (!vmd$exFilter.accepts(revision, row, operation)) return;
+        if (!vmd$exFilter.accepts(revision, row, operation)) {
+            // 客户端已乐观翻转勾选而请求被拒：自增纪元促使面板重推权威快照，纠正本地显示。
+            VMD$LOG.debug(
+                "Rejected EX filter action: expected revision {}, actual revision {}, row {}, operation {}",
+                revision,
+                vmd$exRevision,
+                row,
+                operation);
+            vmd$exFilterSyncEpoch++;
+            return;
+        }
         if (operation == Operation.WHITELIST || operation == Operation.BLACKLIST) {
             boolean nextMode = operation == Operation.BLACKLIST;
             if (blacklist == nextMode) return;
@@ -565,6 +603,12 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
             selected = nextSelection;
         }
         markDirty();
+    }
+
+    @Unique
+    @Override
+    public int vmd$getExFilterSyncEpoch() {
+        return vmd$exFilterSyncEpoch;
     }
 
     @Unique

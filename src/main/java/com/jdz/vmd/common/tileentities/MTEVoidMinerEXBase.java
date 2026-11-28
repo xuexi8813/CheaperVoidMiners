@@ -19,6 +19,8 @@ import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.Constants.NBT;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.jetbrains.annotations.NotNull;
 
 import com.google.common.collect.Iterables;
@@ -49,6 +51,9 @@ import gregtech.api.util.shutdown.ShutDownReason;
  * 供原生多方块终端显示，并在完工时按原顺序交付。
  */
 public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extends MTEVoidMinerBase<T> {
+
+    /** 记录封存产出恢复等诊断信息，命名沿用本 mod 统一的 "CheaperVoidMiners" logger。 */
+    private static final Logger LOG = LogManager.getLogger("CheaperVoidMiners");
 
     /** 惰性气体供给速率（L/s），复刻父类 MTEVoidMinerBase 的私有常量 NOBLE_GAS_CONSUMPTION_PER_TIER（不可直接访问）。 */
     private static final int NOBLE_GAS_SUPPLY_RATE_PER_SECOND = 2;
@@ -308,14 +313,17 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
             mOutputItems = GTValues.emptyItemStackArray;
             return;
         }
+        int restored = 0;
         for (int i = 0; i < count; i++) {
             final NBTTagCompound rawOutput = tag.getCompoundTag("mOutputItem" + i);
             final ItemStack output = ItemStack.loadItemStackFromNBT(rawOutput);
             if (output != null && rawOutput.hasKey("Count", NBT.TAG_INT)) {
                 output.stackSize = rawOutput.getInteger("Count");
             }
+            if (output != null) restored++;
             mOutputItems[i] = output;
         }
+        LOG.debug("Restored {} of {} sealed EX output stacks on load", restored, count);
     }
 
     /**

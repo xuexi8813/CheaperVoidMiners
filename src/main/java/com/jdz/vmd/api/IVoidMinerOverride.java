@@ -44,6 +44,14 @@ public interface IVoidMinerOverride {
     /** Applies an EX filter action only if its revision and row still identify the current server table. */
     void vmd$applyExFilterAction(long revision, int row, Operation operation);
 
+    /**
+     * 动机：客户端勾选是乐观更新，服务端拒绝过期动作时若无补偿推送，本地状态永远错误。
+     *
+     * @return EX 过滤动作被服务端拒绝时自增的会话级计数器（不持久化）；面板检测到其变化即
+     *         强制重推一次权威快照，纠正客户端的乐观状态。
+     */
+    int vmd$getExFilterSyncEpoch();
+
     /** Samples GT's EX outputs with the raw recipe-window inputs, without writing to output buses. */
     ItemStack[] vmd$captureExOutputs(ArrayList<ItemStack> inputs);
 }
