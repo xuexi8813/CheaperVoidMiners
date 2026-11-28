@@ -7,7 +7,6 @@ import static gregtech.api.enums.HatchElement.*;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,13 +28,10 @@ import gregtech.api.enums.Materials;
 import gregtech.api.enums.OrePrefixes;
 import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
-import gregtech.api.metatileentity.implementations.MTEHatch;
-import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.util.ExoticEnergyInputHelper;
 import gregtech.api.util.GTOreDictUnificator;
-import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
 
 /**
@@ -254,37 +250,9 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         this.mEUt = -Math.toIntExact(GTValues.V[effective]);
     }
 
-    /**
-     * 有效电压档：普通能源仓与异构能源仓（多安/无线/激光隧道仓）统一参与折算后的最高电压档
-     * （GT 标准电压索引，LV..UHV 乃至更高）。动机：GT 超频公式为 floor(log4(功率))——把同电压档能源仓的
-     * 工作安培（maxWorkingAmperesIn，普通仓 2A、多安/隧道仓为标称安培）求和，每 ×4 折算该组 +1 档、
-     * 单档提升最多 +2 的既定语义；不同电压档的安培不合并，各组有效档 = 电压档 + 提升量，取各组最大值。
-     * 无有效能源仓时返回失败档 -1（与流体钻机同语义，见 {@link #getVoltageYieldFactor} 的调用时机论证）。
-     */
+    /** 有效电压档：普通仓与异构仓统一折算，无有效仓 -1（GT 超频语义，见 {@link EnergyHatchTiers}）。 */
     private int getMaxEnergyHatchTier() {
-        final Map<Long, Long> ampsByVoltage = new HashMap<>();
-        for (MTEHatchEnergy hatch : GTUtility.validMTEList(mEnergyHatches)) {
-            accumulateGroupAmps(ampsByVoltage, hatch);
-        }
-        for (MTEHatch hatch : GTUtility.validMTEList(mExoticEnergyHatches)) {
-            accumulateGroupAmps(ampsByVoltage, hatch);
-        }
-        int maxTier = -1;
-        for (Map.Entry<Long, Long> group : ampsByVoltage.entrySet()) {
-            // 同档安培每 ×4 折 +1 档（floor(log4)），单档最多 +2；0..3 安培自然折为 0 档提升。
-            long amps = group.getValue();
-            int boost = 0;
-            while ((amps >>= 2) > 0 && boost < 2) boost++;
-            maxTier = Math.max(maxTier, GTUtility.getTier(group.getKey()) + boost);
-        }
-        return maxTier;
-    }
-
-    /** 把单个能源仓按输入电压归组并累加工作安培：同档求和，不同档互不影响。 */
-    private static void accumulateGroupAmps(Map<Long, Long> ampsByVoltage, MTEHatch hatch) {
-        final long voltage = hatch.getBaseMetaTileEntity()
-            .getInputVoltage();
-        ampsByVoltage.merge(voltage, hatch.maxWorkingAmperesIn(), Long::sum);
+        return EnergyHatchTiers.effectiveTier(mEnergyHatches, mExoticEnergyHatches);
     }
 
     /** 电压产量加成系数：EX III（IV 档机）每档 ×12，EX I/II 每档 ×8。 */

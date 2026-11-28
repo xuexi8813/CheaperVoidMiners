@@ -15,7 +15,6 @@ import static gregtech.api.enums.VoltageIndex.MV;
 import static gregtech.api.enums.VoltageIndex.UV;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
-import static gregtech.api.util.GTUtility.validMTEList;
 
 import java.util.List;
 import java.util.Map;
@@ -32,6 +31,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Iterables;
 import com.gtnewhorizon.structurelib.alignment.IAlignmentLimits;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
@@ -55,7 +55,6 @@ import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEEnhancedMultiBlockBase;
-import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.objects.GTUODimension;
 import gregtech.api.objects.GTUOFluid;
 import gregtech.api.recipe.RecipeMap;
@@ -64,6 +63,7 @@ import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.structure.error.StructureErrors;
+import gregtech.api.util.ExoticEnergyInputHelper;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
@@ -72,7 +72,7 @@ import gtneioreplugin.util.DimensionHelper;
 
 /**
  * Void Fluid Driller（虚空流体钻机）基类：多方块控制器，无需钻井管道、不耗尽区块矿脉，
- * 以能源仓电压档对应的 EU/t（1 安培）从 GT 地下流体表抽取已配置维度的流体
+ * 以有效电压档 1A 从 GT 地下流体表抽取已配置维度的流体
  * （对比 {@link gregtech.common.tileentities.machines.multi.MTEOilDrillBase}）。
  * 结构为 {@code MTEDrillerBase} 的 1:1 复刻（3x3x7）；星球/流体/钻头选择见 {@link #createTooltip()}。
  *
@@ -194,27 +194,32 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
     public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack, List<StructureError> errors) {
         if (!checkPiece(STRUCTURE_PIECE_MAIN, 1, 6, 0, errors)) return;
         checkHatches(errors);
-        // 能源仓按"≥LV 即可"放宽：五档机器均接受 LV 起的任意电压档能源仓（GT 本身不限制能源仓档位，
-        // 此前按机器档位拦截的是本方法），EU/t 与产量均由实际最高输入电压档驱动（见 computeOutputAmount
-        // 与 checkProcessing 的 mEUt 赋值）。
+        // 能源仓 ≥LV 即可开工（GT 本身不限制能源仓档位）；EU/t 与产量均由有效电压档驱动。
         if (getMaxEnergyHatchTier() < LV) {
             errors.add(StructureErrors.energyHatchTierTooLow(LV));
         }
     }
 
     protected void checkHatches(List<StructureError> errors) {
-        checkHasEnergyHatch(errors);
+        // checkHasAnyEnergy：普通仓与异构仓（多安/无线/激光隧道）任一非空即通过，仅摆异构仓不误报。
+        checkHasAnyEnergy(errors);
         checkOneMaintenanceHatch(errors);
         checkHasOutputHatch(errors);
         checkHasInputBus(errors);
     }
 
+    /** 普通仓与异构仓统一抽电，多安/隧道仓的储能才能被取用（对齐 EX 矿机）。 */
+    @Override
+    public boolean drainEnergyInput(long aEU) {
+        return ExoticEnergyInputHelper.drainEnergy(aEU, Iterables.concat(mEnergyHatches, mExoticEnergyHatches));
+    }
+
     /**
-     * 允许摆入结构槽位的仓体类型：能源仓、输出仓、输入/输出总线与维护仓。
+     * 允许摆入结构槽位的仓体类型：能源仓（含多安/无线/激光隧道）、输出仓、输入/输出总线与维护仓。
      * 不含流体输入仓——本机直接从地下流体表抽取，不接收任何外部流体。
      */
     protected List<IHatchElement<? super T>> getAllowedHatches() {
-        return ImmutableList.of(OutputHatch, InputBus, OutputBus, Maintenance, Energy);
+        return ImmutableList.of(OutputHatch, InputBus, OutputBus, Maintenance, Energy.or(ExoticEnergy));
     }
 
     @Override
@@ -291,10 +296,7 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
         }
 
         mOutputFluids = new FluidStack[] { output };
-        // EUt 跟随能源仓实际最高电压档收取 1 安培（不随机器档位）：LV=32、MV=128、HV=512、EV=2048、
-        // IV=8192、LuV=32768、ZPM=131072、UV=524288、UHV=2097152 EU/t（GTValues.V 表，更高档顺延）。
-        // 本行仅在 mMachine=true 时可达（checkProcessing 由 runMachine→checkRecipe 触发，而 mMachine
-        // 要求 checkMachine 通过——后者已校验能源仓 ≥LV），故 getMaxEnergyHatchTier() 必为有效档位。
+        // EUt 按有效电压档收 1A（GTValues.V 表，LV=32 至 UHV=2097152，更高档顺延）。
         mEUt = (int) -GTValues.V[getMaxEnergyHatchTier()];
         mMaxProgresstime = CYCLE_TICKS;
         mEfficiency = getCurrentEfficiency(null);
@@ -315,9 +317,9 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
 
     /**
      * 单周期产出 = 1000mB × 电压项 × 机器档项 × 钻头项（全 long 位移计算，4^x=1L&lt;&lt;2x、16^x=1L&lt;&lt;4x）。
-     * 电压项 = 4^(能源仓 GT 电压档 − LV + 1)，按 {@code GTValues.VoltageIndex} 线性顺延：
+     * 电压项 = 4^(有效电压档 − LV + 1)，按 {@code GTValues.VoltageIndex} 线性顺延：
      * LV=4、MV=16、HV=64、EV=256、IV=1024、LuV=4096、ZPM=16384、UV=65536、UHV=262144；
-     * 无尽钻机（机器档 UV）电压基数换 16：16^(能源仓 GT 电压档 − LV + 1)。
+     * 无尽钻机（机器档 UV）电压基数换 16：16^(有效电压档 − LV + 1)。
      * 机器档项 = 16^(机器档 − LV)（LV 机=1、钢=16、钛=256、硅岩=4096、无尽=65536）。
      * 钻头项 = 4^(钻头阶级 + 1)（铁=4、钢=16、钛=64、硅岩=256、无尽=1024），无钻头（drillRung &lt; 0）为 1。
      * 位移之和超过 {@link #MAX_OUTPUT_SHIFT_BITS} 时按 {@code Long.MAX_VALUE} 饱和；
@@ -338,16 +340,9 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
 
     // ==== 维度、流体、能源仓与钻头的解析辅助 ====
 
-    /**
-     * 能源仓中的最高输入电压档（GT 标准电压索引，LV..UHV 乃至更高，按 {@code GTValues.VoltageIndex}）；
-     * 无有效能源仓时为 -1。产量电压项直接消费本档位线性计算，不做归并。
-     */
+    /** 有效电压档：普通仓与异构仓统一折算，无有效仓 -1（见 {@link EnergyHatchTiers}）；产量电压项与耗电均消费本档。 */
     private int getMaxEnergyHatchTier() {
-        int maxTier = -1;
-        for (MTEHatchEnergy hatch : validMTEList(mEnergyHatches)) {
-            maxTier = Math.max(maxTier, (int) hatch.getInputTier());
-        }
-        return maxTier;
+        return EnergyHatchTiers.effectiveTier(mEnergyHatches, mExoticEnergyHatches);
     }
 
     /** 机器档位：本机 {@link #getMinTier()} 在 {@link #TIER_LADDER} 中的位置（LV=0..UV=4）。 */
