@@ -127,4 +127,3 @@ vmd.gui.override.error=目标维度无矿表。
 vmd.gui.override.end_asteroids=T0: 末地小行星（与末地掉落相同）
 vmd.gui.filter.loading=正在加载矿物筛选器……
 vmd.gui.filter.no_ores=无可用矿物。放入维度显示方块可选目标。
-vmd.gui.ex.empty_output_plan=本批没有符合筛选的矿石

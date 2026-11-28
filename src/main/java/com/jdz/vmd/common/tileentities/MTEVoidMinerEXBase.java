@@ -238,13 +238,6 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         outputPlanned = true;
     }
 
-    /** 供终端在服务端区分已封存的空批与尚未封存的旧批。 */
-    public final boolean hasEmptyOutputPlan() {
-        return getBaseMetaTileEntity().isServerSide() && mMaxProgresstime > 0
-            && outputPlanned
-            && (mOutputItems == null || mOutputItems.length == 0);
-    }
-
     /** 没有计划的旧在制批次及独立 vmtweak 路径仍在完工时放大产量。 */
     @Override
     public void addOutputPartial(ItemStack stack) {
@@ -302,7 +295,12 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
         outputPlanned = mMaxProgresstime > 0 && tag.getBoolean(OUTPUT_PLAN_TAG);
-        if (!outputPlanned) return;
+        if (!outputPlanned) {
+            // GT 只在 mOutputItems 非 null 时写 length 标签且不清旧标签，停机重载会恢复出上一批的幽灵数组；
+            // EX 语义下未封存期间 mOutputItems 无意义，强制清空以保证终端“不产出就不显示”。
+            mOutputItems = GTValues.emptyItemStackArray;
+            return;
+        }
 
         // GT 的 loadItem 会矿辞统一；从原有记录恢复准确的物品、损伤值和 NBT。
         final int count = tag.getInteger("mOutputItemsLength");

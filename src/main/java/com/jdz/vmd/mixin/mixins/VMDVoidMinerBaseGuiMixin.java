@@ -19,7 +19,6 @@ import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Color;
-import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncHandler;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
@@ -67,27 +66,12 @@ public abstract class VMDVoidMinerBaseGuiMixin extends MTEMultiBlockBaseGui<MTEV
     @Unique
     private int vmd$refreshState = 0;
 
-    /**
-     * 在 GT 原生终端状态行下方追加维度覆写状态，EX 另显示服务端确认的空批提示。
-     */
+    /** 在 GT 原生终端状态行下方追加维度覆写状态。 */
     @Override
     protected ListWidget<IWidget, ?> createTerminalTextWidget(PanelSyncManager syncManager, ModularPanel parent) {
         ListWidget<IWidget, ?> list = super.createTerminalTextWidget(syncManager, parent);
 
         MTEVoidMinerBase mb = this.multiblock;
-        if (mb instanceof MTEVoidMinerEXBase ex) {
-            // 客户端初始为 false，只显示服务端已确认且封存的空批。
-            BooleanSyncValue emptyOutputPlanSyncer = new BooleanSyncValue(
-                () -> !syncManager.isClient() && ex.hasEmptyOutputPlan());
-            syncManager.syncValue("vmd$emptyOutputPlan", emptyOutputPlanSyncer);
-            list.child(
-                IKey.lang("vmd.gui.ex.empty_output_plan")
-                    .color(Color.WHITE.main)
-                    .asWidget()
-                    .setEnabledIf(w -> emptyOutputPlanSyncer.getBoolValue())
-                    .marginBottom(2)
-                    .fullWidth());
-        }
 
         // 将覆写显示文本同步到客户端
         StringSyncValue overrideTextSyncer = new StringSyncValue(
