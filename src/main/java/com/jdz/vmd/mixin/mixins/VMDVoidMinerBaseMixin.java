@@ -398,39 +398,16 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
 
     // endregion
 
-    // region 产出筛选与 EX 批次采样
+    // region 产出筛选与 EX 开工输入快照
 
-    /** Non-null only while the successful EX recipe is gathering its outputs without ejecting them. */
+    /** EX 的开工输入快照（ME 矿样）：完工交付的 handleOutputs 经 Redirect 读取，代替已被 GT 清空的实时输入。 */
     @Unique
-    private List<ItemStack> vmd$capturedOutputs;
+    private ArrayList<ItemStack> vmd$exRecipeInputs;
 
-    /** Raw inputs copied before GT closed the ME slots, scoped to the output capture below. */
-    @Unique
-    private ArrayList<ItemStack> vmd$capturedInputs;
-
-    /** Calls the same GT draw and filter loop used by unplanned batches at completion. */
-    @Shadow(remap = false)
-    private void handleOutputs() {
-        throw new AssertionError();
-    }
-
-    @Unique
-    @Override
-    public ItemStack[] vmd$captureExOutputs(ArrayList<ItemStack> inputs) {
-        List<ItemStack> outputs = new ArrayList<>();
-        vmd$capturedOutputs = outputs;
-        vmd$capturedInputs = inputs;
-        try {
-            handleOutputs();
-        } finally {
-            vmd$capturedInputs = null;
-            vmd$capturedOutputs = null;
-            vmd$batchSelections = null;
-        }
-        return outputs.toArray(new ItemStack[0]);
-    }
-
-    /** Feeds the same GT ore filter from the snapshot during capture, or from live inputs at completion. */
+    /**
+     * Feeds GT's completion output loop with the input snapshot stored at recipe start: the ME slots
+     * are already emptied by the time handleOutputs runs, so live inputs would no longer match.
+     */
     @Redirect(
         method = "handleOutputs",
         at = @At(
@@ -440,35 +417,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
         allow = 1,
         remap = false)
     private ArrayList<ItemStack> vmd$readOutputInputs(MTEVoidMinerBase<?> miner) {
-        return vmd$capturedInputs != null ? vmd$capturedInputs : miner.getStoredInputs();
-    }
-
-    /** Diverts only the sampled EX stacks; legacy and non-EX calls keep their virtual dispatch. */
-    @Redirect(
-        method = "handleOutputs",
-        at = @At(
-            value = "INVOKE",
-            target = "Lbwcrossmod/galacticgreg/MTEVoidMinerBase;addOutputPartial(Lnet/minecraft/item/ItemStack;)V"),
-        require = 1,
-        allow = 1,
-        remap = false)
-    private void vmd$captureOutput(MTEVoidMinerBase<?> miner, ItemStack output) {
-        if (vmd$capturedOutputs != null) {
-            vmd$capturedOutputs.add(output);
-        } else {
-            miner.addOutputPartial(output);
-        }
-    }
-
-    /** Leaves the original slot update at completion instead of adding another update at recipe start. */
-    @Redirect(
-        method = "handleOutputs",
-        at = @At(value = "INVOKE", target = "Lbwcrossmod/galacticgreg/MTEVoidMinerBase;updateSlots()V"),
-        require = 1,
-        allow = 1,
-        remap = false)
-    private void vmd$updateSlotsAfterOutput(MTEVoidMinerBase<?> miner) {
-        if (vmd$capturedOutputs == null) miner.updateSlots();
+        return vmd$exRecipeInputs != null ? vmd$exRecipeInputs : miner.getStoredInputs();
     }
 
     /** Delegates to GT's existing matcher, including its material extension, for non-EX machines. */
@@ -561,7 +510,13 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
 
     // endregion
 
-    // region 供 GUI mixin 使用的公开访问器
+    // region IVoidMinerOverride 接口实现
+
+    @Unique
+    @Override
+    public void vmd$beginExRecipeWindow(ArrayList<ItemStack> inputs) {
+        if (vmd$isEx() && getBaseMetaTileEntity().isServerSide()) vmd$exRecipeInputs = inputs;
+    }
 
     @Unique
     @Override

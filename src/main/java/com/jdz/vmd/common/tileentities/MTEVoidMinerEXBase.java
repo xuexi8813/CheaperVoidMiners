@@ -7,7 +7,6 @@ import static gregtech.api.enums.HatchElement.*;
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,17 +16,11 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
-import net.minecraftforge.common.util.Constants.NBT;
-
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
-import org.jetbrains.annotations.NotNull;
 
 import com.google.common.collect.Iterables;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
-import com.jdz.vmd.api.IVoidMinerOverride;
 
 import bwcrossmod.galacticgreg.MTEVoidMinerBase;
 import gregtech.api.enums.GTValues;
@@ -44,16 +37,13 @@ import gregtech.api.util.ExoticEnergyInputHelper;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
-import gregtech.api.util.shutdown.ShutDownReason;
 
 /**
- * EX 虚空采矿机基类，定制结构与产量。GT 确认开工后封存已通过筛选并计入倍率的产出，
- * 供原生多方块终端显示，并在完工时按原顺序交付。
+ * EX 虚空采矿机基类，定制结构与产量。开工时仅快照 ME 矿样输入（见 VMDEXRecipeStartMixin），
+ * 供完工时 handleOutputs 的过滤匹配；产出在完工时经 handleOutputs 逐堆 addOutputPartial 交付并在此叠倍率，
+ * 不经 GT 的 mOutputItems，原生多方块终端因此不显示产物行。
  */
 public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extends MTEVoidMinerBase<T> {
-
-    /** 记录封存产出恢复等诊断信息，命名沿用本 mod 统一的 "CheaperVoidMiners" logger。 */
-    private static final Logger LOG = LogManager.getLogger("CheaperVoidMiners");
 
     /** 惰性气体供给速率（L/s），复刻父类 MTEVoidMinerBase 的私有常量 NOBLE_GAS_CONSUMPTION_PER_TIER（不可直接访问）。 */
     private static final int NOBLE_GAS_SUPPLY_RATE_PER_SECOND = 2;
@@ -80,12 +70,6 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         final int rung = (getMinTier() - 1) / 2;
         return 1L << (5 * rung);
     }
-
-    /** 存档区分已封存的空计划与升级前尚未抽矿的在制批次。 */
-    private static final String OUTPUT_PLAN_TAG = "vmd$exOutputPlanned";
-
-    /** 仅标识计划是否封存；实际队列由 GT 的 mOutputItems 保存。 */
-    private boolean outputPlanned;
 
     public MTEVoidMinerEXBase(int aID, String aName, String aNameRegional, int multiplier) {
         super(aID, aName, aNameRegional, multiplier);
@@ -232,18 +216,10 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         return ExoticEnergyInputHelper.drainEnergy(aEU, Iterables.concat(mEnergyHatches, mExoticEnergyHatches));
     }
 
-    /** 在 GT 成功结算输入后，用关窗前的输入封存产出，即使结果为空也不再抽矿。 */
-    public final void sealOutputPlan(IVoidMinerOverride minerOverride, ArrayList<ItemStack> inputs) {
-        if (outputPlanned) return;
-
-        final ItemStack[] outputs = minerOverride.vmd$captureExOutputs(inputs);
-        final long yieldFactor = getTotalYieldFactor();
-        for (ItemStack output : outputs) applyOutputYield(output, yieldFactor);
-        mOutputItems = outputs;
-        outputPlanned = true;
-    }
-
-    /** 没有计划的旧在制批次及独立 vmtweak 路径仍在完工时放大产量。 */
+    /**
+     * EX 全部批次的产量倍率生效点：完工时 GT 的 handleOutputs 逐堆调到这里，叠倍率后交给
+     * 输出仓；独立 vmtweak 路径同样经此放大。不走 mOutputItems，终端不显示产物行。
+     */
     @Override
     public void addOutputPartial(ItemStack stack) {
         if (stack != null) applyOutputYield(stack, getTotalYieldFactor());
@@ -255,75 +231,15 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         output.stackSize = (int) Math.min((long) output.stackSize * yieldFactor, Integer.MAX_VALUE);
     }
 
-    /** 按原抽矿顺序交给 GT 的逐堆尝试输出，不走合批输出，也不再次叠乘倍率。 */
-    @Override
-    public boolean addItemOutputs(@NotNull ItemStack[] outputs) {
-        if (!outputPlanned) return super.addItemOutputs(outputs);
-
-        boolean allEjected = true;
-        for (ItemStack output : outputs) {
-            if (output == null) continue;
-            final ItemStack remaining = output.copy();
-            super.addOutputPartial(remaining);
-            allEjected &= remaining.stackSize == 0;
-        }
-        return allEjected;
-    }
-
-    @Override
-    protected void outputAfterRecipe() {
-        if (!outputPlanned) {
-            super.outputAfterRecipe();
-            return;
-        }
-        outputPlanned = false;
-        updateSlots();
-    }
-
-    @Override
-    public void stopMachine(@NotNull ShutDownReason reason) {
-        super.stopMachine(reason);
-        outputPlanned = false;
-    }
-
-    @Override
-    public void saveNBTData(NBTTagCompound tag) {
-        super.saveNBTData(tag);
-        if (outputPlanned) {
-            tag.setBoolean(OUTPUT_PLAN_TAG, true);
-        } else {
-            tag.removeTag(OUTPUT_PLAN_TAG);
-        }
-    }
-
+    /**
+     * GT 只在 mOutputItems 非 null 时写 length 标签且从不清理旧标签，旧存档停机重载会恢复出
+     * 上一批的幽灵数组。EX 的产出在完工时经 handleOutputs 逐堆 addOutputPartial 交付，
+     * mOutputItems 恒为空数组，这里强制清空以保证终端“不产出就不显示”。
+     */
     @Override
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
-        outputPlanned = mMaxProgresstime > 0 && tag.getBoolean(OUTPUT_PLAN_TAG);
-        if (!outputPlanned) {
-            // GT 只在 mOutputItems 非 null 时写 length 标签且不清旧标签，停机重载会恢复出上一批的幽灵数组；
-            // EX 语义下未封存期间 mOutputItems 无意义，强制清空以保证终端“不产出就不显示”。
-            mOutputItems = GTValues.emptyItemStackArray;
-            return;
-        }
-
-        // GT 的 loadItem 会矿辞统一；从原有记录恢复准确的物品、损伤值和 NBT。
-        final int count = tag.getInteger("mOutputItemsLength");
-        if (count == 0) {
-            mOutputItems = GTValues.emptyItemStackArray;
-            return;
-        }
-        int restored = 0;
-        for (int i = 0; i < count; i++) {
-            final NBTTagCompound rawOutput = tag.getCompoundTag("mOutputItem" + i);
-            final ItemStack output = ItemStack.loadItemStackFromNBT(rawOutput);
-            if (output != null && rawOutput.hasKey("Count", NBT.TAG_INT)) {
-                output.stackSize = rawOutput.getInteger("Count");
-            }
-            if (output != null) restored++;
-            mOutputItems[i] = output;
-        }
-        LOG.debug("Restored {} of {} sealed EX output stacks on load", restored, count);
+        mOutputItems = GTValues.emptyItemStackArray;
     }
 
     /**

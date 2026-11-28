@@ -52,6 +52,12 @@ public interface IVoidMinerOverride {
      */
     int vmd$getExFilterSyncEpoch();
 
-    /** Samples GT's EX outputs with the raw recipe-window inputs, without writing to output buses. */
-    ItemStack[] vmd$captureExOutputs(ArrayList<ItemStack> inputs);
+    /**
+     * 动机：ME 输入总线在 GT 的 {@code endRecipeProcessing} 后即清空虚拟槽位，而完工时的产出循环
+     * 仍需本批开工时的矿样输入做过滤匹配，故在配方确认开工时把输入快照存入 miner 侧。
+     * 窗口从开工持续到完工，期间不清空，由下一次成功开工的快照覆盖。
+     *
+     * @param inputs 本批开工时输入总线的逐堆副本
+     */
+    void vmd$beginExRecipeWindow(ArrayList<ItemStack> inputs);
 }

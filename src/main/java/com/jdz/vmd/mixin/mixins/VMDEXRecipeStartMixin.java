@@ -11,16 +11,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.jdz.vmd.api.IVoidMinerOverride;
 import com.jdz.vmd.common.tileentities.MTEVoidMinerEXBase;
-import com.llamalad7.mixinextras.sugar.Share;
-import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 
-/** Keeps the ME recipe-window inputs available until GT confirms the EX recipe has started. */
+/**
+ * ME 输入总线在 GT 的 endRecipeProcessing 后即清空虚拟槽位，而 EX 完工时的产出循环仍需本批
+ * 开工时的矿样输入做过滤匹配：在配方确认开工、槽位关闭前，把输入快照存入 miner 侧。
+ * 开工判定看 mMaxProgresstime > 0 且结果成功——引擎推进只跟随 mMaxProgresstime，
+ * endRecipeProcessing 的结果改写不影响本批照常运行，因此无需再等 checkRecipe 的最终返回值。
+ */
 @Mixin(value = MTEMultiBlockBase.class, remap = false)
 public abstract class VMDEXRecipeStartMixin {
 
-    /** Copies the raw stacks while the ME input bus still exposes its virtual slots. */
+    /** Stores the recipe-window input snapshot on the miner while the ME input bus still exposes its virtual slots. */
     @Inject(
         method = "checkRecipe()Z",
         at = @At(
@@ -29,9 +32,8 @@ public abstract class VMDEXRecipeStartMixin {
         require = 1,
         allow = 1,
         remap = false)
-    private void vmd$snapshotExInputs(CallbackInfoReturnable<Boolean> cir,
-        @Share("exInputs") LocalRef<ArrayList<ItemStack>> snapshot) {
-        if ((Object) this instanceof MTEVoidMinerEXBase<?>miner && this instanceof IVoidMinerOverride
+    private void vmd$snapshotExInputs(CallbackInfoReturnable<Boolean> cir) {
+        if ((Object) this instanceof MTEVoidMinerEXBase<?>miner && this instanceof IVoidMinerOverride minerOverride
             && miner.mMaxProgresstime > 0
             && miner.getBaseMetaTileEntity()
                 .isServerSide()
@@ -39,21 +41,7 @@ public abstract class VMDEXRecipeStartMixin {
                 .wasSuccessful()) {
             final ArrayList<ItemStack> inputs = new ArrayList<>();
             for (ItemStack input : miner.getStoredInputs()) inputs.add(input.copy());
-            snapshot.set(inputs);
-        }
-    }
-
-    /** Consumes the per-invocation snapshot only if closing the window left a running recipe. */
-    @Inject(method = "checkRecipe()Z", at = @At("RETURN"), require = 1, allow = 1, remap = false)
-    private void vmd$planExOutputs(CallbackInfoReturnable<Boolean> cir,
-        @Share("exInputs") LocalRef<ArrayList<ItemStack>> snapshot) {
-        final ArrayList<ItemStack> inputs = snapshot.get();
-        snapshot.set(null);
-        if (cir.getReturnValueZ() && inputs != null
-            && (Object) this instanceof MTEVoidMinerEXBase<?>miner
-            && miner.mMaxProgresstime > 0
-            && this instanceof IVoidMinerOverride minerOverride) {
-            miner.sealOutputPlan(minerOverride, inputs);
+            minerOverride.vmd$beginExRecipeWindow(inputs);
         }
     }
 }
