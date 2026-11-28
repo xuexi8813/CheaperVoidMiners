@@ -101,7 +101,7 @@ vmd.miner.selection.invalid=Invalid circuit configuration
 
 # Void Miner EX tooltip
 vmd.ex.machine_type=Miner
-vmd.ex.eu=Consumes %sEU/t
+vmd.ex.eu=Draws 1A at the effective voltage tier: %s EU/t at the machine tier, x4 per tier above via multi-amp conversion (e.g. 16A x IV = 1A x ZPM)
 vmd.ex.gas.intro=Supply §b%s L/s§7 of noble gas to boost §6output
 vmd.ex.gas.neon=Neon
 vmd.ex.gas.krypton=Krypton

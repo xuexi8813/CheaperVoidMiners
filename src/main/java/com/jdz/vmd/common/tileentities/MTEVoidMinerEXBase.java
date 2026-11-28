@@ -134,7 +134,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         tt.addMachineType(StatCollector.translateToLocal("vmd.ex.machine_type"))
             .addInfo(
                 StatCollector
-                    .translateToLocalFormatted("vmd.ex.eu", numberFormat.format(GTValues.VP[this.getMinTier()])))
+                    .translateToLocalFormatted("vmd.ex.eu", numberFormat.format(GTValues.V[this.getMinTier()])))
             .addInfo(StatCollector.translateToLocalFormatted("vmd.ex.gas.intro", NOBLE_GAS_SUPPLY_RATE_PER_SECOND))
             .addInfo(
                 createGasString(EnumChatFormatting.LIGHT_PURPLE, StatCollector.translateToLocal("vmd.ex.gas.neon"), 4))
@@ -240,6 +240,18 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
         mOutputItems = GTValues.emptyItemStackArray;
+    }
+
+    /**
+     * 耗电按有效电压档收 1A（GT 标准电压 V，覆盖父类的 VP=2A 口径）：无升压时为本机档 1A；
+     * 多安折算升档后按“该档 1A = 低档多安”的等价功率取电（如 16A×IV = 1A×ZPM），
+     * 多安只在折算升压成立时被真正使用。结构校验保证有效档不低于本机档，此处取 max 兜底该不变量。
+     */
+    @Override
+    protected void setElectricityStats() {
+        super.setElectricityStats();
+        final int effective = Math.max(getMaxEnergyHatchTier(), getMinTier());
+        this.mEUt = -Math.toIntExact(GTValues.V[effective]);
     }
 
     /**

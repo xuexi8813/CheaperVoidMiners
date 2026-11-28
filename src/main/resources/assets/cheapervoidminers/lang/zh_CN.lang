@@ -101,7 +101,7 @@ vmd.miner.selection.invalid=无效电路配置
 
 # 虚空矿机 EX tooltip（多方块）
 vmd.ex.machine_type=采矿机
-vmd.ex.eu=消耗 %s EU/t
+vmd.ex.eu=按有效电压档收 1A：本机档 %s EU/t，折算升档后每升一档 ×4（如 16A×IV = 1A×ZPM）
 vmd.ex.gas.intro=可提供 §b%s L/s§7 惰性气体提升 §6产量
 vmd.ex.gas.neon=氖气
 vmd.ex.gas.krypton=氪气
