@@ -287,15 +287,16 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         ampsByVoltage.merge(voltage, hatch.maxWorkingAmperesIn(), Long::sum);
     }
 
-    /** 电压产量加成系数：EX III（IV 档机）每档 ×24，EX I/II 每档 ×8。 */
+    /** 电压产量加成系数：EX III（IV 档机）每档 ×12，EX I/II 每档 ×8。 */
     private int getVoltageBoostPerTier() {
-        return getMinTier() == VoltageIndex.IV ? 24 : 8;
+        return getMinTier() == VoltageIndex.IV ? 12 : 8;
     }
 
     /**
      * 有效电压档（{@link #getMaxEnergyHatchTier()} 的分组折算口径）每高于本机一级，产量乘
-     * {@link #getVoltageBoostPerTier()}（EX I/II ×8、EX III ×24）；无有效档时不加成。
-     * GT 最高档为 15，本机最低为 LV（1），diff 上界为 14，此时 24^14 已超 long，保留饱和逻辑封顶。
+     * {@link #getVoltageBoostPerTier()}（EX I/II ×8、EX III ×12）；无有效档时不加成。
+     * GT 最高档为 15，本机最低为 LV（1），diff 上界为 14，此时 12^14 ≈ 1.28e15 仍在 long 范围内，
+     * 保留饱和逻辑以防后续调参溢出。
      */
     private long getVoltageYieldFactor() {
         final int diff = Math.max(0, getMaxEnergyHatchTier() - getMinTier());
