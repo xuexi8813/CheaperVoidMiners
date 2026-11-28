@@ -120,7 +120,8 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
     protected MultiblockTooltipBuilder createTooltip() {
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType(StatCollector.translateToLocal("vmd.ex.machine_type"))
-            .addInfo(StatCollector.translateToLocal("vmd.ex.eu"))
+            .addInfo(StatCollector.translateToLocalFormatted("vmd.ex.eu", VN[this.getMinTier()]))
+            .addSupportMultiAmp()
             .addInfo(StatCollector.translateToLocalFormatted("vmd.ex.gas.intro", NOBLE_GAS_SUPPLY_RATE_PER_SECOND))
             .addInfo(
                 createGasString(EnumChatFormatting.LIGHT_PURPLE, StatCollector.translateToLocal("vmd.ex.gas.neon"), 4))

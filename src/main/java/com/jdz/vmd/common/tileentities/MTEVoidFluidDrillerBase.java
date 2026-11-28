@@ -426,6 +426,7 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
             .addInfo(StatCollector.translateToLocal("vmd.mbtt.info.6"))
             .addInfo(StatCollector.translateToLocal("vmd.mbtt.info.7"))
             .addInfo(StatCollector.translateToLocal("vmd.mbtt.info.8"))
+            .addSupportMultiAmp()
             .beginStructureBlock(3, 7, 3, false)
             .addController(StatCollector.translateToLocal("vmd.mbtt.structure.front_bottom_center"))
             .addCasing("3", StatCollector.translateToLocal("vmd.mbtt.structure.center_shaft_frame"), false)

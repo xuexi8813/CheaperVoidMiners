@@ -19,7 +19,7 @@ vmd.mbtt.info.4=无电路、配置 0 或越界均不启动。
 vmd.mbtt.info.5=取输入总线最高阶钻头：铁 ×4、钢 ×16、钛 ×64、硅岩 ×256、无尽 ×1024。周期启动时有 0.1% 概率消耗 1 个。
 vmd.mbtt.info.6=每 100 tick 产出 1000 mB × 4^(有效电压档 - LV + 1) × 16^(机器阶级) × 4^(钻头阶级 + 1)。铁机为 0 阶，无钻头不加成。无尽钻机电压项底数为 16。
 vmd.mbtt.info.7=能源仓：LV 起，可多安超频，最多 2 次超频。
-vmd.mbtt.info.8=耗电按有效档收 1A。
+vmd.mbtt.info.8=耗电1A，最多2次超频
 vmd.mbtt.structure.front_bottom_center=控制器，前下方中心
 vmd.mbtt.structure.center_shaft_frame=框架方块（控制器正上方立柱）
 vmd.mbtt.structure.frame=%s个框架方块（中部十字层）
@@ -101,7 +101,7 @@ vmd.miner.selection.invalid=无效电路配置
 
 # 虚空矿机 EX tooltip（多方块）
 vmd.ex.machine_type=采矿机
-vmd.ex.eu=耗电1A，可多安超频，最多2次超频
+vmd.ex.eu=耗电1A，最多2次超频，最低%s电压
 vmd.ex.gas.intro=可提供 §b%s L/s§7 惰性气体提升 §6产量
 vmd.ex.gas.neon=氖气
 vmd.ex.gas.krypton=氪气

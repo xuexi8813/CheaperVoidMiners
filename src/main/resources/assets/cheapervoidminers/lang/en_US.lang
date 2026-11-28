@@ -19,7 +19,7 @@ vmd.mbtt.info.4=No circuit, config 0, or an out-of-range config prevents startup
 vmd.mbtt.info.5=Highest-tier drill head in the input bus: Iron x4, Steel x16, Titanium x64, Naquadah x256, Infinity x1024. 0.1% chance to consume one at cycle start.
 vmd.mbtt.info.6=Per 100 ticks: 1000 mB x 4^(effective tier - LV + 1) x 16^(machine rank) x 4^(drill class + 1). Iron is rank 0; no drill head means no boost. Infinity uses base 16 for the effective tier term.
 vmd.mbtt.info.7=Energy hatches: LV and above, multi-amp overclocking, up to +2 tiers.
-vmd.mbtt.info.8=Draws 1A at the effective tier.
+vmd.mbtt.info.8=1A draw, up to 2 boosts
 vmd.mbtt.structure.front_bottom_center=Controller, front bottom center
 vmd.mbtt.structure.center_shaft_frame=Frame Blocks (shaft above the controller)
 vmd.mbtt.structure.frame=%s Frame Blocks (plus-shaped middle layers)
@@ -101,7 +101,7 @@ vmd.miner.selection.invalid=Invalid circuit configuration
 
 # Void Miner EX tooltip
 vmd.ex.machine_type=Miner
-vmd.ex.eu=1A draw, multi-amp overclocking, up to 2 overclocks
+vmd.ex.eu=1A draw, up to 2 boosts, min %s tier
 vmd.ex.gas.intro=Supply §b%s L/s§7 of noble gas to boost §6output
 vmd.ex.gas.neon=Neon
 vmd.ex.gas.krypton=Krypton
