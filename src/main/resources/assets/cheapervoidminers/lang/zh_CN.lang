@@ -101,14 +101,14 @@ vmd.miner.selection.invalid=无效电路配置
 
 # 虚空矿机 EX tooltip（多方块）
 vmd.ex.machine_type=采矿机
-vmd.ex.eu=按有效电压档收 1A：本机档 %s EU/t，折算升档后每升一档 ×4（如 16A×IV = 1A×ZPM）
+vmd.ex.eu=耗电1A，可多安超频，最多2次超频
 vmd.ex.gas.intro=可提供 §b%s L/s§7 惰性气体提升 §6产量
 vmd.ex.gas.neon=氖气
 vmd.ex.gas.krypton=氪气
 vmd.ex.gas.xenon=氙气
 vmd.ex.gas.oganesson=鿫
 vmd.ex.output=每秒产出 %s 个当前维度的矿石
-vmd.ex.output.voltage=同电压档能源仓安培之和每 ×4 折算 +1 档（单档最多 +2），各档独立取最高；有效档每高于本机一级产量 ×8（EX III ×12）。多安/无线/激光隧道仓可直接供电。与气体和批量叠乘。
+vmd.ex.output.voltage=多安折算档位，最多+2；有效档每高一级产量×8（EX III ×12）
 vmd.ex.whitelist.item=在输入总线放入矿石，按材料和类别筛选：普通矿与小矿（贫矿）分开，同类不限围岩。
 vmd.ex.whitelist.toggle=用螺丝刀切换白名单/黑名单。
 vmd.ex.blacklist.warn=未通过过滤的矿石将被 §c销毁§r。

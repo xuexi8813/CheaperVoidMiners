@@ -46,8 +46,7 @@ import gtneioreplugin.util.DimensionHelper;
 
 /**
  * 控制器槽内的 GTNEI 维度显示方块可覆写矿表，即使机器位于没有矿表的私人维度。
- * 逻辑移植自 Void-Miner-Tweak-Mod。独立版 vmtweak 存在时由 {@code VmdMixinPlugin} 让位，
- * 已取消的注入回调不重复处理。
+ * 逻辑移植自 Void-Miner-Tweak-Mod；独立版 vmtweak 存在时由 {@code VmdMixinPlugin} 让位。
  */
 @SuppressWarnings("rawtypes")
 @Mixin(MTEVoidMinerBase.class)
@@ -116,10 +115,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     @Unique
     private String vmd$exMarker;
 
-    /**
-     * Session-only counter incremented whenever an EX filter action is rejected, so the panel can
-     * push a corrective snapshot over the client's optimistic toggle; intentionally not persisted.
-     */
+    /** Session-only counter for rejected EX filter actions; drives a corrective snapshot push; not persisted. */
     @Unique
     private int vmd$exFilterSyncEpoch = 0;
 
@@ -131,19 +127,13 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
 
     // region calculateDropMap 覆写
 
-    /**
-     * 首 tick 安全重算矿表，避免私人维度的空矿表触发原版 NPE。
-     * 远程客户端没有 serverStarting，须在此追加贫矿：晚于 BartWorks 建表和 RFB 类加载限制期，
-     * 早于重算矿表和过滤弹窗缓存。追加是幂等的，且必须先于取消检查，不随 vmtweak 让位跳过。
-     */
+    /** 首 tick 重算矿表防私人维度空表 NPE；远程客户端也须在此幂等追加贫矿（先于取消检查）。 */
     @Inject(method = "onFirstTick", at = @At("HEAD"), require = 1, remap = false, cancellable = true)
     private void vmd$onFirstTick(IGregTechTileEntity aBaseMetaTileEntity, CallbackInfo ci) {
         VoidOreTableHelper.appendPoorOresToVoidMinerDropMaps();
         if (ci.isCancelled()) return;
         ci.cancel();
-        // 复刻 super.onFirstTick 行为
         super.onFirstTick(aBaseMetaTileEntity);
-        // 以维度覆写逻辑重算矿表
         vmd$recalculateDropMap();
         // 只有普通 GT 面板仍将 selected 当作按行槽位。
         if (!vmd$isEx()) vmd$resizeSelected();
@@ -163,23 +153,19 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
             if (getBaseMetaTileEntity().isServerSide()) vmd$resolveExDropMap(vmd$readExMarker());
             return;
         }
-        // 重置状态
         this.dropMap = null;
         this.extraDropMap = null;
         this.totalWeight = 0;
         this.canVoidMine = false;
         this.vmd$warning = "";
 
-        // 确定机器实际所在维度的定义
         if (getBaseMetaTileEntity() != null) {
             this.dimensionDef = DimensionDef.getDefForWorld(getBaseMetaTileEntity().getWorld());
         }
 
-        // 读取槽位中的维度覆写
         String overrideAbbr = vmd$readOverrideSlot();
         boolean hasOverride = !"None".equals(overrideAbbr);
 
-        // 尝试按覆写维度取矿表
         if (hasOverride) {
             String targetDimName = DimensionHelper.ABBR_TO_INTERNAL.get(overrideAbbr);
             if (targetDimName != null && VoidMinerUtility.dropMapsByDimName.containsKey(targetDimName)) {
@@ -192,11 +178,10 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
                 vmd$resizeSelected();
                 return;
             }
-            // 已尝试覆写但目标维度无矿表数据
+            // 覆写已尝试但目标维度无矿表数据
             this.vmd$warning = StatCollector.translateToLocal("vmd.gui.override.error");
         }
 
-        // 回退到机器实际所在维度
         if (this.dimensionDef == null || !this.dimensionDef.canBeVoidMined()) {
             // GalacticGreg 未注册的私人维度：放置空矿表，保证 GUI 中过滤齿轮按钮仍然可见。
             this.dropMap = new VoidMinerUtility.DropMap();
@@ -214,7 +199,6 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
         this.totalWeight = dropMap.getTotalWeight() + extraDropMap.getTotalWeight();
 
         if (hasOverride) {
-            // 覆写已尝试但失败：按结果给出对应警告
             if (this.totalWeight > 0) {
                 this.vmd$warning = StatCollector.translateToLocal("vmd.gui.override.failed");
             } else {
@@ -258,7 +242,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
             return;
         }
         if (marker != null && vmd$exFilter != null) {
-            // 解析失败但已有旧表：整体保留旧表与 revision，避免静默换表导致客户端过滤视图与勾选投影跳变。
+            // 解析失败但已有旧表：整体保留旧表与 revision，不静默换表。
             String reason = target == null ? "unknown override abbreviation" : "empty or weightless distribution";
             GTUtility.ItemId[] keptOres = dropMap == null ? null : dropMap.getOres();
             VMD$LOG.debug(
@@ -268,11 +252,11 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
                 vmd$lastDimOverride,
                 keptOres == null ? 0 : keptOres.length,
                 vmd$exRevision);
-            // 记录该 marker 已处理，refresh 不会每 tick 重走失败分支并重复解析、刷日志。
+            // 记录 marker 已处理，避免 refresh 每 tick 重解析刷日志。
             vmd$exMarker = marker;
             return;
         }
-        // 无覆写（marker == null）或首次构建失败：回退到机器实际维度矿表或空表。
+        // 无覆写或首次构建失败：回退到机器实际维度矿表或空表。
         dropMap = null;
         extraDropMap = null;
         totalWeight = 0;
@@ -313,9 +297,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
         if (vmd$exFilter == null || !Objects.equals(vmd$exMarker, marker)) vmd$resolveExDropMap(marker);
     }
 
-    /**
-     * 读取控制器槽位中维度方块的维度缩写；变化时更新 {@link #vmd$lastDimOverride} 并清零 totalWeight。
-     */
+    /** 读取控制器槽位中维度方块的维度缩写；变化时更新 {@link #vmd$lastDimOverride} 并清零 totalWeight。 */
     @Unique
     private String vmd$readOverrideSlot() {
         String dimAbbr;
@@ -325,8 +307,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
                 .map(ItemDimensionDisplay::getDimension)
                 .orElse("None");
         } catch (Exception e) {
-            // 1:1 移植 vmtweak 的回退语义：读取槽位失败视为无覆写（可恢复异常），不中断机器运行，
-            // 仅记录 WARN 便于排查异常的槽位数据。
+            // 读取失败视为无覆写（vmtweak 回退语义），记 WARN 不中断。
             VMD$LOG.warn("Failed to read the dimension override slot, falling back to no override", e);
             dimAbbr = "None";
         }
@@ -338,10 +319,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
         return dimAbbr;
     }
 
-    /**
-     * 保证过滤槽 {@link ItemStackHandler} 容量不小于当前矿表的矿物数；只扩不缩，
-     * 避免仍引用旧下标的缓存 GUI 控件下标越界。
-     */
+    /** 过滤槽容量不小于当前矿表矿物数，只扩不缩，避免缓存 GUI 控件下标越界。 */
     @Unique
     private void vmd$resizeSelected() {
         if (this.dropMap == null) return;
@@ -404,10 +382,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     @Unique
     private ArrayList<ItemStack> vmd$exRecipeInputs;
 
-    /**
-     * Feeds GT's completion output loop with the input snapshot stored at recipe start: the ME slots
-     * are already emptied by the time handleOutputs runs, so live inputs would no longer match.
-     */
+    /** Feeds handleOutputs with the recipe-start snapshot; ME slots are already empty at completion. */
     @Redirect(
         method = "handleOutputs",
         at = @At(
@@ -538,7 +513,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
         if (!vmd$isEx() || !getBaseMetaTileEntity().isServerSide()) return;
         vmd$refreshExDropMap();
         if (!vmd$exFilter.accepts(revision, row, operation)) {
-            // 客户端已乐观翻转勾选而请求被拒：自增纪元促使面板重推权威快照，纠正本地显示。
+            // 请求被拒：自增纪元促面板重推权威快照，纠正客户端乐观勾选。
             VMD$LOG.debug(
                 "Rejected EX filter action: expected revision {}, actual revision {}, row {}, operation {}",
                 revision,
@@ -572,20 +547,14 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
         return vmd$dimChangeVersion;
     }
 
-    /**
-     * @return 当前警告消息（lang 键原文），无警告时为空字符串。
-     */
+    /** @return 当前警告消息（lang 键原文），无警告时为空字符串。 */
     @Unique
     @Override
     public String vmd$getWarning() {
         return vmd$warning;
     }
 
-    /**
-     * 客户端负责本地化，避免专用服务器加载客户端类。
-     *
-     * @return 无覆写为空串，成功为维度缩写，警告为带 {@code !} 前缀的 lang 键
-     */
+    /** @return 无覆写空串；成功为维度缩写；警告为带 {@code !} 前缀的 lang 键，本地化由客户端完成。 */
     @Unique
     @Override
     public String vmd$getOverrideDisplayText() {
@@ -594,10 +563,8 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
             return "";
         }
         if (!vmd$warning.isEmpty() && (this.dropMap == null || this.dropMap.getTotalWeight() <= 0)) {
-            // "!" 前缀使客户端能区分警告与维度缩写
             return "!" + vmd$warning;
         }
-        // 返回原始缩写，由客户端本地化
         return vmd$lastDimOverride;
     }
 

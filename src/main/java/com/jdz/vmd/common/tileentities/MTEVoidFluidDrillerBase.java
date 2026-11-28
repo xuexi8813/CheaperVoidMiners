@@ -88,19 +88,10 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
 
     protected static final String STRUCTURE_PIECE_MAIN = "main";
 
-    /**
-     * 五档钻机的机器档阶梯（GT 电压索引，LV..UV），仅用于机器档项（16^(机器档−LV)）定位与
-     * 无尽钻机（机器档 UV）电压项分支判定。能源仓电压项不经过本阶梯——直接使用 GT 标准电压档
-     * （{@code getMaxEnergyHatchTier()} 返回的 {@code GTValues} tier，LV..UHV 乃至更高线性计算），
-     * 不做五档归并取整。
-     */
+    /** 机器档阶梯（GT 电压索引 LV..UV），仅用于机器档项与无尽机分支；能源仓电压项不经此阶梯，直接线性计算。 */
     private static final int[] TIER_LADDER = { LV, MV, HV, LuV, UV };
 
-    /**
-     * 产量 long 位移的安全上界：1000（≈2^10）左移 53 位 = 9.007e18 仍在 long 范围内，54 位起回绕。
-     * 超界组合（如 UHV 仓 + 无尽机 + 无尽钻头）按 {@code Long.MAX_VALUE} 饱和，
-     * 最终 int 截断（见 checkProcessing）下输出语义不变，仅防回绕为负。
-     */
+    /** 位移安全上界：1000 左移 53 位仍在 long 内，超界组合按 Long.MAX_VALUE 饱和，仅防回绕为负。 */
     private static final int MAX_OUTPUT_SHIFT_BITS = 53;
 
     // GUI 显示状态，在 drawTexts() 中通过 FakeSyncWidget 同步。
@@ -271,13 +262,12 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
         // 电路配置 1..N 选择候选列表第 N 项，顺序与 NEI 一致。
         final int circuitConfig = IntegratedCircuitInputs.readFirstConfig(getStoredInputs());
         if (circuitConfig < 1) {
-            // 未插入编程电路或配置 0：视为未配置。
             mEUt = 0;
             mMaxProgresstime = 0;
             return SimpleCheckRecipeResult.ofFailure("vmd_circuit_required");
         }
         if (circuitConfig > candidates.size()) {
-            // 配置超出该维度候选流体数量：与"未插电路"区分，给出针对性错误提示。
+            // 与"未插电路"区分，给出针对性提示。
             mEUt = 0;
             mMaxProgresstime = 0;
             return SimpleCheckRecipeResult.ofFailure("vmd_circuit_out_of_range");
@@ -307,7 +297,7 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
         displayFluidKey = fluid.getUnlocalizedName();
         displayDrillMaterial = drill == null ? "" : drill.materialName;
 
-        // 仅在周期成功启动时尝试消耗。须在配方窗口内扣减，ME 总线才能在关窗时结算差额（见 DrillSelection）。
+        // 周期成功启动时才判定消耗；须在配方窗口内扣减，ME 总线关窗时结算差额（见 DrillSelection）。
         if (drill != null) {
             drill.consumeIfRolled(DRILL_CONSUMPTION_CHANCE, this);
         }
@@ -316,22 +306,14 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
     }
 
     /**
-     * 单周期产出 = 1000mB × 电压项 × 机器档项 × 钻头项（全 long 位移计算，4^x=1L&lt;&lt;2x、16^x=1L&lt;&lt;4x）。
-     * 电压项 = 4^(有效电压档 − LV + 1)，按 {@code GTValues.VoltageIndex} 线性顺延：
-     * LV=4、MV=16、HV=64、EV=256、IV=1024、LuV=4096、ZPM=16384、UV=65536、UHV=262144；
-     * 无尽钻机（机器档 UV）电压基数换 16：16^(有效电压档 − LV + 1)。
-     * 机器档项 = 16^(机器档 − LV)（LV 机=1、钢=16、钛=256、硅岩=4096、无尽=65536）。
-     * 钻头项 = 4^(钻头阶级 + 1)（铁=4、钢=16、钛=64、硅岩=256、无尽=1024），无钻头（drillRung &lt; 0）为 1。
-     * 位移之和超过 {@link #MAX_OUTPUT_SHIFT_BITS} 时按 {@code Long.MAX_VALUE} 饱和；
-     * 写入 FluidStack 时再按 int 上限截断（见 checkProcessing）。
+     * 单周期产出 = 1000mB × 电压项(4^(有效电压档 − LV + 1)，无尽机底数换 16) × 机器档项(16^(机器档 − LV))
+     * × 钻头项(4^(钻头阶级 + 1)，无钻头为 1)；位移超 {@link #MAX_OUTPUT_SHIFT_BITS} 按 Long.MAX_VALUE 饱和，写入时按 int 截断。
      */
     protected long computeOutputAmount(int energyTier, int drillRung) {
         final int machineRung = getMachineRung();
         // 电压项：每 GT 电压档 ×4（2^2）；无尽钻机（机器档 UV）每档 ×16（2^4），即"无尽流体后电压翻16倍"。
         final int voltageBits = (machineRung == TIER_LADDER.length - 1 ? 4 : 2) * (energyTier - LV + 1);
-        // 机器档项：每机器档 ×16（2^4）。
         final int machineBits = 4 * machineRung;
-        // 钻头项：每阶级 ×4（2^2），无钻头为 0。
         final int drillBits = drillRung < 0 ? 0 : 2 * (drillRung + 1);
         final int totalBits = voltageBits + machineBits + drillBits;
         if (totalBits > MAX_OUTPUT_SHIFT_BITS) return Long.MAX_VALUE;
@@ -496,7 +478,7 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
 
     @Override
     public boolean supportsBatchMode() {
-        // 产出由能源仓电压档与机器档位决定，批量模式开关对本机无意义，禁用。
+        // 产出由有效电压档与机器档位决定，批量模式对本机无意义，禁用。
         return false;
     }
 
@@ -509,26 +491,19 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
 
     @Override
     public boolean supportsVoidProtection() {
-        // 开启 GT5u 销毁模式切换（控制器 GUI 左下按钮，先例 MTEFusionComputer）：销毁档下
-        // {@code protectsExcessFluid()} 为 false，checkProcessing 不再因输出仓满失败（vmd_output_full），
-        // 周期完成时过量流体由 GT 倾倒逻辑（FluidEjectionHelper）销毁，机器持续运行；
-        // 保护档下输出仓满时本周期不启动，待输出腾空后自动恢复。
+        // 销毁档下过量流体由 GT 倾倒销毁、机器持续运行；保护档下输出仓满则本周期不启动。
         return true;
     }
 
     @Override
     public Set<VoidingMode> getAllowedVoidingModes() {
-        // 本机无物品输出，仅暴露流体相关两档（GT5u 为无物品输出机器准备的集合，
-        // 先例 MTEFusionComputer#getAllowedVoidingModes）：VOID_FLUID 销毁过量流体 / VOID_NONE 全保护。
+        // 无物品输出，仅暴露流体两档（先例 MTEFusionComputer）。
         return VoidingMode.FLUID_ONLY_MODES;
     }
 
     @Override
     public VoidingMode getDefaultVoidingMode() {
-        // 默认"销毁过量流体"：GT5u 对开启保护机器的默认值 VOID_NONE 会让输出仓满时钻机停待，
-        // 与本机此前（不支持切换时 GT5u 默认 VOID_ALL）"销毁过量继续运行"的行为不符；
-        // VOID_FLUID（protectFluid=false）对纯流体产出的本机与之等效，且处于
-        // {@link #getAllowedVoidingModes()} 集合内，用户切换后可循环切回。
+        // 默认销毁过量流体：VOID_NONE 会让输出仓满时停待，与纯流体产出的本机行为不符。
         return VoidingMode.VOID_FLUID;
     }
 }

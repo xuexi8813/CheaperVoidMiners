@@ -35,21 +35,18 @@ import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.MultiblockTooltipBuilder;
 
 /**
- * EX 虚空采矿机基类，定制结构与产量。开工时仅快照 ME 矿样输入（见 VMDEXRecipeStartMixin），
- * 供完工时 handleOutputs 的过滤匹配；产出在完工时经 handleOutputs 逐堆 addOutputPartial 交付并在此叠倍率，
- * 不经 GT 的 mOutputItems，原生多方块终端因此不显示产物行。
+ * EX 虚空采矿机基类：开工快照 ME 矿样供完工过滤匹配，产出完工时经 handleOutputs 逐堆
+ * addOutputPartial 交付并叠倍率，不经 GT 的 mOutputItems，终端不显示产物行。
  */
 public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extends MTEVoidMinerBase<T> {
 
-    /** 惰性气体供给速率（L/s），复刻父类 MTEVoidMinerBase 的私有常量 NOBLE_GAS_CONSUMPTION_PER_TIER（不可直接访问）。 */
+    /** 惰性气体供给速率 L/s，复刻父类私有常量（不可直接访问）。 */
     private static final int NOBLE_GAS_SUPPLY_RATE_PER_SECOND = 2;
 
-    /**
-     * EX 固定产量倍率，乘在父类已计入档位和惰性气体加成的堆叠量上。
-     */
+    /** EX 固定产量倍率，乘在父类已计入档位与气体加成的堆叠量上。 */
     private static final int OUTPUT_ENHANCEMENT_FACTOR = 24;
 
-    /** 本机完整产量倍率：EX 加强 ×24 × 机器升级项 × 电压项，超 long 时饱和，最终仍由 {@link #applyOutputYield} 按 int 上限截断。 */
+    /** 完整产量倍率：EX ×24 × 机器升级 × 电压项，超 long 饱和，最终由 {@link #applyOutputYield} 按 int 截断。 */
     private long getTotalYieldFactor() {
         final long base = (long) OUTPUT_ENHANCEMENT_FACTOR * getMachineUpgradeFactor();
         final long voltage = getVoltageYieldFactor();
@@ -57,11 +54,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         return base * voltage;
     }
 
-    /**
-     * 机器升级项：每升一档 EX 机器（EX I→II→III）产量 ×64。上游 TIER_MULTIPLIER 自带每档 ×2（4/8/16），
-     * 此处乘 32^rung（2^5rung，rung = (档位 − LV)/2）抵消后，纯机器升级提升恰为每档 ×64。
-     * rung 上界按 GT 最高档 15 计为 7，位移 ≤ 35，long 空间安全。
-     */
+    /** 机器升级项：每档 EX ×64；32^rung 抵消上游 TIER_MULTIPLIER 每档 ×2，rung ≤ 7 位移 long 安全。 */
     private long getMachineUpgradeFactor() {
         final int rung = (getMinTier() - 1) / 2;
         return 1L << (5 * rung);
@@ -111,8 +104,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
             .addElement('G', ofFrame(getMaterials()))
             .addElement(
                 'H',
-                // Energy.or(ExoticEnergy)：GT 多能量形态机器（吸热冰箱、放热炉等）的统一写法，把多安/无线/激光隧道仓
-                // 经 ExoticEnergyInputHelper 注册表一并收进 mExoticEnergyHatches；atLeast 是接受集合，不含数量下限。
+                // Energy.or(ExoticEnergy)：多安/无线/激光隧道仓统一收进 mExoticEnergyHatches（GT 多能量形态写法）。
                 buildHatchAdder(clazz).atLeast(InputHatch, OutputBus, InputBus, Maintenance, Energy.or(ExoticEnergy))
                     .hint(1)
                     .casingIndex(getControllerTextureIndex())
@@ -123,14 +115,12 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
             .build();
     }
 
-    /** 工具提示文案全部走 vmd.ex.* lang 键实现双语；动态数值（EU/t、气体速率、产出速度、电压档）由 translateToLocalFormatted 注入。 */
+    /** 工具提示文案走 vmd.ex.* lang 键双语；动态数值由 translateToLocalFormatted 注入。 */
     @Override
     protected MultiblockTooltipBuilder createTooltip() {
         final MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType(StatCollector.translateToLocal("vmd.ex.machine_type"))
-            .addInfo(
-                StatCollector
-                    .translateToLocalFormatted("vmd.ex.eu", numberFormat.format(GTValues.V[this.getMinTier()])))
+            .addInfo(StatCollector.translateToLocal("vmd.ex.eu"))
             .addInfo(StatCollector.translateToLocalFormatted("vmd.ex.gas.intro", NOBLE_GAS_SUPPLY_RATE_PER_SECOND))
             .addInfo(
                 createGasString(EnumChatFormatting.LIGHT_PURPLE, StatCollector.translateToLocal("vmd.ex.gas.neon"), 4))
@@ -189,12 +179,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         }
     }
 
-    /**
-     * 父类 {@link MTEVoidMinerBase#checkHatches} 的能源仓存在性检查（checkHasEnergyHatch）只数普通能源仓，
-     * 而多安/无线/激光隧道仓由 ExoticEnergy 元素收进 mExoticEnergyHatches，"仅摆异构仓"会被误判缺能源仓。
-     * 改用 GT 自身支持异构能源仓的 checkHasAnyEnergy（两个列表任一非空即通过，同吸热冰箱的做法），
-     * 其余检查保持与父类一致。
-     */
+    /** checkHasAnyEnergy：普通仓与异构仓任一非空即通过，仅摆异构仓不被父类 checkHasEnergyHatch 误判。 */
     @Override
     protected void checkHatches(List<StructureError> errors) {
         checkHasAnyEnergy(errors);
@@ -202,20 +187,13 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         checkHasOutputBus(errors);
     }
 
-    /**
-     * 对齐 GT 的 MTEExtendedPowerMultiBlockBase 供电路径：普通仓与异构仓统一经
-     * {@link ExoticEnergyInputHelper#drainEnergy} 抽电。默认实现（MTEMultiBlockBase#drainEnergyInput）
-     * 只抽普通仓，异构仓的储能永远抽不到、形同虚设。
-     */
+    /** 默认 drainEnergyInput 只抽普通仓，异构仓储能取不到；统一经 ExoticEnergyInputHelper 抽电。 */
     @Override
     public boolean drainEnergyInput(long aEU) {
         return ExoticEnergyInputHelper.drainEnergy(aEU, Iterables.concat(mEnergyHatches, mExoticEnergyHatches));
     }
 
-    /**
-     * EX 全部批次的产量倍率生效点：完工时 GT 的 handleOutputs 逐堆调到这里，叠倍率后交给
-     * 输出仓；独立 vmtweak 路径同样经此放大。不走 mOutputItems，终端不显示产物行。
-     */
+    /** EX 产量倍率生效点：完工 handleOutputs 逐堆调到这里叠倍率；独立 vmtweak 路径同样生效。 */
     @Override
     public void addOutputPartial(ItemStack stack) {
         if (stack != null) applyOutputYield(stack, getTotalYieldFactor());
@@ -227,22 +205,14 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         output.stackSize = (int) Math.min((long) output.stackSize * yieldFactor, Integer.MAX_VALUE);
     }
 
-    /**
-     * GT 只在 mOutputItems 非 null 时写 length 标签且从不清理旧标签，旧存档停机重载会恢复出
-     * 上一批的幽灵数组。EX 的产出在完工时经 handleOutputs 逐堆 addOutputPartial 交付，
-     * mOutputItems 恒为空数组，这里强制清空以保证终端“不产出就不显示”。
-     */
+    /** GT 只在 mOutputItems 非 null 时写标签且不清旧标签；EX 交付走 addOutputPartial，恒清空防旧档幽灵产物行。 */
     @Override
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
         mOutputItems = GTValues.emptyItemStackArray;
     }
 
-    /**
-     * 耗电按有效电压档收 1A（GT 标准电压 V，覆盖父类的 VP=2A 口径）：无升压时为本机档 1A；
-     * 多安折算升档后按“该档 1A = 低档多安”的等价功率取电（如 16A×IV = 1A×ZPM），
-     * 多安只在折算升压成立时被真正使用。结构校验保证有效档不低于本机档，此处取 max 兜底该不变量。
-     */
+    /** 耗电按有效电压档收 1A（GT 标准电压 V，覆盖父类 VP=2A 口径）；max 兜底有效档不低于本机档。 */
     @Override
     protected void setElectricityStats() {
         super.setElectricityStats();
@@ -260,12 +230,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         return getMinTier() == VoltageIndex.IV ? 12 : 8;
     }
 
-    /**
-     * 有效电压档（{@link #getMaxEnergyHatchTier()} 的分组折算口径）每高于本机一级，产量乘
-     * {@link #getVoltageBoostPerTier()}（EX I/II ×8、EX III ×12）；无有效档时不加成。
-     * GT 最高档为 15，本机最低为 LV（1），diff 上界为 14，此时 12^14 ≈ 1.28e15 仍在 long 范围内，
-     * 保留饱和逻辑以防后续调参溢出。
-     */
+    /** 有效档每高一级产量乘 {@link #getVoltageBoostPerTier()}；无有效档不加成；diff ≤ 14，12^14 仍在 long 内，饱和防调参溢出。 */
     private long getVoltageYieldFactor() {
         final int diff = Math.max(0, getMaxEnergyHatchTier() - getMinTier());
         final int boost = getVoltageBoostPerTier();
@@ -277,7 +242,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         return factor;
     }
 
-    /** 复刻 GT5u 5.09.51.x 的气体提示行构建（钉定版本 5.09.54.x（275）已改用 markdown 描述页，该方法不复存在）。 */
+    /** 复刻 GT5u 5.09.51.x 的气体提示行构建（5.09.54.x 已移除该方法）。 */
     private String createGasString(EnumChatFormatting color, String gas, int boost) {
         return String.format(
             "%s%s%s : %s%dx%s",

@@ -101,14 +101,14 @@ vmd.miner.selection.invalid=Invalid circuit configuration
 
 # Void Miner EX tooltip
 vmd.ex.machine_type=Miner
-vmd.ex.eu=Draws 1A at the effective voltage tier: %s EU/t at the machine tier, x4 per tier above via multi-amp conversion (e.g. 16A x IV = 1A x ZPM)
+vmd.ex.eu=1A draw, multi-amp overclocking, up to 2 overclocks
 vmd.ex.gas.intro=Supply §b%s L/s§7 of noble gas to boost §6output
 vmd.ex.gas.neon=Neon
 vmd.ex.gas.krypton=Krypton
 vmd.ex.gas.xenon=Xenon
 vmd.ex.gas.oganesson=Oganesson
 vmd.ex.output=%s ores/s from the current dimension
-vmd.ex.output.voltage=Amps of same-voltage energy hatches: every x4 amps add +1 tier (max +2 per tier), computed per tier independently and the highest counts; x8 output per tier above the machine (x12 for EX III). Multi-amp/wireless/laser tunnel hatches work as power input. Stacks with gas and batch mode.
+vmd.ex.output.voltage=Multi-amp tier conversion, up to +2; x8 output per tier above (x12 for EX III)
 vmd.ex.whitelist.item=Put ore in the input bus to filter by material. Regular and small (poor) ores match separately, regardless of host rock.
 vmd.ex.whitelist.toggle=Screwdriver toggles whitelist/blacklist.
 vmd.ex.blacklist.warn=Rejected ores are §4VOIDED§r.

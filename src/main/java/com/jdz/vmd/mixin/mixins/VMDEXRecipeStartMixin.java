@@ -15,15 +15,13 @@ import com.jdz.vmd.common.tileentities.MTEVoidMinerEXBase;
 import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 
 /**
- * ME 输入总线在 GT 的 endRecipeProcessing 后即清空虚拟槽位，而 EX 完工时的产出循环仍需本批
- * 开工时的矿样输入做过滤匹配：在配方确认开工、槽位关闭前，把输入快照存入 miner 侧。
- * 开工判定看 mMaxProgresstime > 0 且结果成功——引擎推进只跟随 mMaxProgresstime，
- * endRecipeProcessing 的结果改写不影响本批照常运行，因此无需再等 checkRecipe 的最终返回值。
+ * ME 槽在 endRecipeProcessing 后即清空，完工产出循环仍需开工矿样；配方确认开工时把快照
+ * 存入 miner 侧，窗口不清空。开工判定 mMaxProgresstime > 0 且结果成功，无需等最终返回值。
  */
 @Mixin(value = MTEMultiBlockBase.class, remap = false)
 public abstract class VMDEXRecipeStartMixin {
 
-    /** Stores the recipe-window input snapshot on the miner while the ME input bus still exposes its virtual slots. */
+    /** Stores the recipe-start input snapshot on the miner while the ME bus still exposes its slots. */
     @Inject(
         method = "checkRecipe()Z",
         at = @At(
