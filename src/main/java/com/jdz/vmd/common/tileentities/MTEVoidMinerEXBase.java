@@ -46,18 +46,26 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
     /** EX 固定产量倍率，乘在父类已计入档位与气体加成的堆叠量上。 */
     private static final int OUTPUT_ENHANCEMENT_FACTOR = 24;
 
-    /** 完整产量倍率：EX ×24 × 机器升级 × 电压项，超 long 饱和，最终由 {@link #applyOutputYield} 按 int 截断。 */
-    private long getTotalYieldFactor() {
-        final long base = (long) OUTPUT_ENHANCEMENT_FACTOR * getMachineUpgradeFactor();
-        final long voltage = getVoltageYieldFactor();
-        if (base > Long.MAX_VALUE / voltage) return Long.MAX_VALUE;
-        return base * voltage;
+    /** 完整产量倍率：三分量 int 相乘逐步饱和（先机器升级、后乘电压项），由 {@link #applyOutputYield} 消费。 */
+    private int getTotalYieldFactor() {
+        final int machine = getMachineUpgradeFactor();
+        int factor = OUTPUT_ENHANCEMENT_FACTOR;
+        if (machine > Integer.MAX_VALUE / factor) return Integer.MAX_VALUE;
+        factor *= machine;
+        final int voltage = getVoltageYieldFactor();
+        if (voltage > Integer.MAX_VALUE / factor) return Integer.MAX_VALUE;
+        return factor * voltage;
     }
 
-    /** 机器升级项：每档 EX ×64；32^rung 抵消上游 TIER_MULTIPLIER 每档 ×2，rung ≤ 7 位移 long 安全。 */
-    private long getMachineUpgradeFactor() {
+    /** 机器升级项：抵消 TIER_MULTIPLIER ×2/档后每档恰 ×64，int 饱和。 */
+    private int getMachineUpgradeFactor() {
         final int rung = (getMinTier() - 1) / 2;
-        return 1L << (5 * rung);
+        int factor = 1;
+        for (int i = 0; i < rung; i++) {
+            if (factor > Integer.MAX_VALUE / 32) return Integer.MAX_VALUE;
+            factor *= 32;
+        }
+        return factor;
     }
 
     public MTEVoidMinerEXBase(int aID, String aName, String aNameRegional, int multiplier) {
@@ -201,9 +209,10 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         super.addOutputPartial(stack);
     }
 
-    /** 用 long 叠乘 GT 已计入档位和惰性气体的数量，并保留原有 int 上限。 */
-    private static void applyOutputYield(ItemStack output, long yieldFactor) {
-        output.stackSize = (int) Math.min((long) output.stackSize * yieldFactor, Integer.MAX_VALUE);
+    /** stackSize 与倍率纯 int 相乘，溢出饱和到 int 上限。 */
+    private static void applyOutputYield(ItemStack output, int yieldFactor) {
+        if (output.stackSize > Integer.MAX_VALUE / yieldFactor) output.stackSize = Integer.MAX_VALUE;
+        else output.stackSize *= yieldFactor;
     }
 
     /** GT 只在 mOutputItems 非 null 时写标签且不清旧标签；EX 交付走 addOutputPartial，恒清空防旧档幽灵产物行。 */
@@ -231,13 +240,13 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         return getMinTier() == VoltageIndex.IV ? 12 : 8;
     }
 
-    /** 有效档每高一级产量乘 {@link #getVoltageBoostPerTier()}；无有效档不加成；diff ≤ 14，12^14 仍在 long 内，饱和防调参溢出。 */
-    private long getVoltageYieldFactor() {
+    /** 电压产量项：有效档每高一级乘 {@link #getVoltageBoostPerTier()}；×12 在 diff≥7、×8 在 diff≥11 触及 int 上限封顶。 */
+    private int getVoltageYieldFactor() {
         final int diff = Math.max(0, getMaxEnergyHatchTier() - getMinTier());
         final int boost = getVoltageBoostPerTier();
-        long factor = 1L;
+        int factor = 1;
         for (int i = 0; i < diff; i++) {
-            if (factor > Long.MAX_VALUE / boost) return Long.MAX_VALUE;
+            if (factor > Integer.MAX_VALUE / boost) return Integer.MAX_VALUE;
             factor *= boost;
         }
         return factor;

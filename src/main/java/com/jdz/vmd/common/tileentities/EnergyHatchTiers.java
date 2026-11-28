@@ -8,7 +8,7 @@ import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEHatchEnergy;
 import gregtech.api.util.GTUtility;
 
-/** 普通仓与异构仓统一折算有效电压档：GT 超频语义 floor(log4(功率))——同档安培求和，每 ×4 折 +1 档、单档最多 +2，各档取最大。 */
+/** 普通仓与异构仓统一折算有效电压档：GT 超频语义 floor(log4(功率))——同档安培求和，每 ×4 折 +1 档、单档最多 +2，各档取最大；电压为 GT long 口径。 */
 public final class EnergyHatchTiers {
 
     private EnergyHatchTiers() {}

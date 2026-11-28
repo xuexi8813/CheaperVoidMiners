@@ -91,8 +91,8 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
     /** 机器档阶梯（GT 电压索引 LV..UV），仅用于机器档项与无尽机分支；能源仓电压项不经此阶梯，直接线性计算。 */
     private static final int[] TIER_LADDER = { LV, MV, HV, LuV, UV };
 
-    /** 位移安全上界：1000 左移 53 位仍在 long 内，超界组合按 Long.MAX_VALUE 饱和，仅防回绕为负。 */
-    private static final int MAX_OUTPUT_SHIFT_BITS = 53;
+    /** int 口径位移上界：1000 左移 21 位仍在 int 内，超界组合按 Integer.MAX_VALUE 饱和（FluidStack.amount 为 int）。 */
+    private static final int MAX_OUTPUT_SHIFT_BITS = 21;
 
     // GUI 显示状态，在 drawTexts() 中通过 FakeSyncWidget 同步。
     private String displayDimensionAbbr = "";
@@ -277,8 +277,8 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
 
         final DrillSelection drill = DrillSelection.findDrill(getStoredInputs());
 
-        final long outputAmount = computeOutputAmount(getMaxEnergyHatchTier(), drill == null ? -1 : drill.rung);
-        final FluidStack output = new FluidStack(fluid, (int) Math.min(outputAmount, Integer.MAX_VALUE));
+        final int outputAmount = computeOutputAmount(getMaxEnergyHatchTier(), drill == null ? -1 : drill.rung);
+        final FluidStack output = new FluidStack(fluid, outputAmount);
         if (protectsExcessFluid() && !canOutputAll(new FluidStack[] { output })) {
             mEUt = 0;
             mMaxProgresstime = 0;
@@ -307,17 +307,18 @@ public abstract class MTEVoidFluidDrillerBase<T extends MTEVoidFluidDrillerBase<
 
     /**
      * 单周期产出 = 1000mB × 电压项(4^(有效电压档 − LV + 1)，无尽机底数换 16) × 机器档项(16^(机器档 − LV))
-     * × 钻头项(4^(钻头阶级 + 1)，无钻头为 1)；位移超 {@link #MAX_OUTPUT_SHIFT_BITS} 按 Long.MAX_VALUE 饱和，写入时按 int 截断。
+     * × 钻头项(4^(钻头阶级 + 1)，无钻头为 1)；溢出饱和到 int 上限，与旧 long 链结果一致。
      */
-    protected long computeOutputAmount(int energyTier, int drillRung) {
+    protected int computeOutputAmount(int energyTier, int drillRung) {
         final int machineRung = getMachineRung();
         // 电压项：每 GT 电压档 ×4（2^2）；无尽钻机（机器档 UV）每档 ×16（2^4），即"无尽流体后电压翻16倍"。
         final int voltageBits = (machineRung == TIER_LADDER.length - 1 ? 4 : 2) * (energyTier - LV + 1);
         final int machineBits = 4 * machineRung;
         final int drillBits = drillRung < 0 ? 0 : 2 * (drillRung + 1);
         final int totalBits = voltageBits + machineBits + drillBits;
-        if (totalBits > MAX_OUTPUT_SHIFT_BITS) return Long.MAX_VALUE;
-        return (long) BASE_OUTPUT_MB << totalBits;
+        // totalBits ≥ 22（超出 int 位移安全区）直接饱和 Integer.MAX_VALUE，与旧 long 链 min 截断结果一致。
+        if (totalBits > MAX_OUTPUT_SHIFT_BITS) return Integer.MAX_VALUE;
+        return BASE_OUTPUT_MB << totalBits;
     }
 
     // ==== 维度、流体、能源仓与钻头的解析辅助 ====
