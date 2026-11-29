@@ -346,10 +346,7 @@ public abstract class MTEVoidWoodenBase extends MTEBasicMachine {
      */
     protected int readCircuitConfig() {
         final ItemStack circuit = mInventory[getCircuitSlot()];
-        if (circuit != null && ItemList.Circuit_Integrated.isStackEqual(circuit, true, true)) {
-            return circuit.getItemDamage();
-        }
-        return 0;
+        return IntegratedCircuitInputs.isIntegratedCircuit(circuit) ? circuit.getItemDamage() : 0;
     }
 
     /** 日志门面：数据问题在此报告而不崩溃。 */

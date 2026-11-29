@@ -63,5 +63,6 @@ public final class VmdRecipeMaps {
 
     private VmdRecipeMaps() {}
 
+    /** 方法体为空即语义：调用只为触发类加载、完成上方 RecipeMap 的静态初始化（时序见类注释）。 */
     public static void register() {}
 }

@@ -242,7 +242,7 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     /** Separates an absent override from an invalid marker so both transitions invalidate stale UI actions. */
     @Unique
     private String vmd$readExMarker() {
-        ItemStack slot = this.mInventory[1];
+        ItemStack slot = getControllerSlot();
         if (slot == null || !(slot.getItem() instanceof ItemDimensionDisplay)) return null;
         try {
             String marker = ItemDimensionDisplay.getDimension(slot);
@@ -354,11 +354,11 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     private String vmd$readOverrideSlot() {
         String dimAbbr;
         try {
-            dimAbbr = Optional.ofNullable(this.mInventory[1])
+            dimAbbr = Optional.ofNullable(getControllerSlot())
                 .filter(s -> s.getItem() instanceof ItemDimensionDisplay)
                 .map(ItemDimensionDisplay::getDimension)
                 .orElse("None");
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             // 读取失败视为无覆写（vmtweak 回退语义），记 WARN 不中断。
             VMD$LOG.warn("Failed to read the dimension override slot, falling back to no override", e);
             dimAbbr = "None";
