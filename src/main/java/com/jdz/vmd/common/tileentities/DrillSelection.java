@@ -3,7 +3,9 @@ package com.jdz.vmd.common.tileentities;
 import static gregtech.api.objects.XSTR.XSTR_INSTANCE;
 import static gregtech.api.util.GTOreDictUnificator.get;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.item.ItemStack;
 
@@ -25,6 +27,9 @@ public final class DrillSelection {
     public static final ImmutableList<Materials> DRILL_MATERIALS = ImmutableList
         .of(Materials.Iron, Materials.Steel, Materials.Titanium, Materials.Naquadah, Materials.Infinity);
 
+    /** 材质→钻头项惰性缓存（null 占位 = GT 未提供该材质钻头）：预取后选择循环内只做 isItemEqual。 */
+    private static final Map<Materials, ItemStack> DRILL_ITEMS = new HashMap<>();
+
     /** 选中钻头的活跃库存引用（普通总线槽位库存或 ME 总线提取快照），消耗时直接改写。 */
     public final ItemStack stack;
     /** 钻头材质名（仅用于 GUI 显示，不影响选择逻辑）。 */
@@ -43,6 +48,20 @@ public final class DrillSelection {
         return 1L << (2 * (drillRung + 1));
     }
 
+    /**
+     * @return 材质对应的钻头项，GT 未提供时为 null；结果缓存——首次调用在运行期 tick，矿典注册
+     *         早已全部完成，不存在注册前预取错值。
+     */
+    @Nullable
+    private static ItemStack drillItem(Materials material) {
+        ItemStack cached = DRILL_ITEMS.get(material);
+        if (cached == null && !DRILL_ITEMS.containsKey(material)) {
+            cached = get(OrePrefixes.toolHeadDrill, material, 1);
+            DRILL_ITEMS.put(material, cached);
+        }
+        return cached;
+    }
+
     /** 选最高阶钻头，同阶取首个；跳过 GT 未提供的钻头材质，无匹配则返回 null。 */
     @Nullable
     public static DrillSelection findDrill(List<ItemStack> inputs) {
@@ -50,11 +69,10 @@ public final class DrillSelection {
         for (ItemStack input : inputs) {
             if (input == null) continue;
             for (int rung = 0; rung < DRILL_MATERIALS.size(); rung++) {
-                final Materials material = DRILL_MATERIALS.get(rung);
-                final ItemStack drillStack = get(OrePrefixes.toolHeadDrill, material, 1);
+                final ItemStack drillStack = drillItem(DRILL_MATERIALS.get(rung));
                 if (drillStack == null) continue;
                 if (input.isItemEqual(drillStack) && (best == null || rung > best.rung)) {
-                    best = new DrillSelection(input, material.mName, rung);
+                    best = new DrillSelection(input, DRILL_MATERIALS.get(rung).mName, rung);
                 }
             }
         }
