@@ -240,7 +240,7 @@ public abstract class MTEVoidMinerEXBase<T extends MTEVoidMinerEXBase<T>> extend
         return getMinTier() == VoltageIndex.IV ? 12 : 8;
     }
 
-    /** 电压产量项：有效档每高一级乘 {@link #getVoltageBoostPerTier()}；×12 在 diff≥7、×8 在 diff≥11 触及 int 上限封顶。 */
+    /** 电压产量项：有效档每高一级乘 {@link #getVoltageBoostPerTier()}；×12 在 diff≥9、×8 在 diff≥11 触及 int 上限封顶。 */
     private int getVoltageYieldFactor() {
         final int diff = Math.max(0, getMaxEnergyHatchTier() - getMinTier());
         final int boost = getVoltageBoostPerTier();
