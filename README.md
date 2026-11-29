@@ -1,6 +1,9 @@
 # Cheaper Void Miners for GTNH
 
 A Cheaper Void Miners fork for GTNH 2.9.0/2.9.1, with early-game void mining, five tiers of fluid drillers, three Void Miner EX tiers, two non-electric wooden machines and a Surface Planetary Gas Siphon.
+## 项目说明
+
+本项目主要由 AI 生成代码开发，兼容性和使用体验可能不够完善。欢迎提交 Issue 或 PR。
 
 ## 项目定位
 
@@ -17,7 +20,7 @@ A Cheaper Void Miners fork for GTNH 2.9.0/2.9.1, with early-game void mining, fi
 
 ### 虚空流体钻机（五档，多方块）
 
-- 虚空流体钻机 I~V（铁 LV / 钢 MV / 钛 HV / 硅岩 LuV / 无尽 UV）。
+- 虚空流体钻机 I~V（ LV /  MV /  HV /  LuV /  UV）。
 - 无需采矿管道或流体输入仓，抽取地下流体不耗尽区块储量。
 - 每 100 tick 产出 1000 mB × 4^(有效电压档 − LV + 1) × 16^(机器阶级) × 4^(钻头阶级 + 1)，机器阶级从铁档 0 起。电压项按 GT 档位倍增（LV=4、MV=16、HV=64、EV=256、IV=1024、LuV=4096、ZPM=16384、UV=65536、UHV=262144）；无尽钻机的电压项底数为 16（每档 ×16）。
 - 能源仓接受 LV 及以上档位，可多安超频，最多 +2 档。
@@ -41,14 +44,6 @@ A Cheaper Void Miners fork for GTNH 2.9.0/2.9.1, with early-game void mining, fi
 - 开启流体输出保护时，只要输出仓能接收至少 1 mB 就可开工。完工气体按仓体实际接收量逐 tick 排出；剩余量可跨重载保存，排完才启动下一轮。允许销毁时可丢弃溢出，但切换模式不会丢弃已完工的受保护气体。
 - 组装机：虚空流体钻机 IV、原版行星气体钻机、坚固钨钢机器机壳 ×8、钨钢框架 ×8、超级储罐（IV）、电泵（LuV）、硅岩钻头、编程电路 1（不消耗）。
 
-## 多方块结构
-
-- 流体钻机和 EX 矿机沿用 GT 流体钻井机的 3×3×7 结构，控制器在正面底层中央。
-- 流体钻机的机壳与框架随档位变化：铁档用 ULV 机壳，硅岩档用坚固钨钢机器机壳，无尽档用中子素采矿机壳。
-- 流体钻机组装机配方：机壳 ×4、GT 框架 ×4–8、超级缸、电泵、钻头、编程电路 12（不消耗）。框架数和时长随档位增加。
-- EX 矿机无序合成（1:1）：GT 采矿机 LV（Basic Miner）→ EX I，GT 采矿机 HV（Advanced Miner）→ EX II，矿石钻井机 Mk I 控制器（Ore Drilling Plant）→ EX III。
-- 木质虚空矿机工作台配方：原木 ×6、燧石 ×2、木棍 ×1。3×3 中列放燧石、木棍、燧石，其余放原木。
-
 ## 内置维度覆写（合并自 Void-Miner-Tweak-Mod）
 
 - 在 EX 矿机控制器放入 GTNEI 维度显示方块，切换到有矿表数据的目标维度。未注册的私人维度无矿表时仍可打开过滤器。
@@ -68,11 +63,10 @@ A Cheaper Void Miners fork for GTNH 2.9.0/2.9.1, with early-game void mining, fi
 ## 兼容性
 
 - **双端必需**：客户端和服务器均须安装，缺一端会被 FML 握手拒绝。
-- **GT-Miao-Blueprint 蓝图投影仪**：按类缓存多方块结构，使用 GT 注册的机壳贴图索引。
 
 ## 本地化
 
-- 机器名、GUI 和提示均有 zh_CN 翻译；GT 语言覆盖文件自动写入游戏根目录，无需额外语言包。
+- 支持中英双文
 
 ## 构建
 
