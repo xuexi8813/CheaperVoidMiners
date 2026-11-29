@@ -1,6 +1,5 @@
 package com.jdz.vmd.mixin;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -72,13 +71,13 @@ public class VmdMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {}
 
-    @SuppressWarnings("unused")
+    /**
+     * Mixin 清单唯一来源是 mixins.cheapervoidminers.json 的 mixins 数组；companion 追加通道恒空，
+     * 消除"plugin 追加 + JSON 声明"双源注册对框架去重的依赖。让位判定仍在 shouldApplyMixin。
+     */
     @Override
     public List<String> getMixins() {
-        final List<String> mixins = new ArrayList<>();
-        mixins.add("VMDVoidMinerBaseMixin");
-        mixins.add("VMDVoidMinerBaseGuiMixin");
-        return mixins;
+        return Collections.emptyList();
     }
 
     @Override
