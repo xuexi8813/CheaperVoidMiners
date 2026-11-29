@@ -1,7 +1,5 @@
 package com.jdz.vmd.mixin.mixins;
 
-import java.lang.reflect.Method;
-
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.StatCollector;
 
@@ -225,17 +223,11 @@ public abstract class VMDVoidMinerBaseGuiMixin extends MTEMultiBlockBaseGui<MTEV
         }
     }
 
-    /** MUI 2.3.92 无公开清理 API（deleteCachedPanel 服务端空操作），故反射私有 disposePanel 并通知客户端丢弃。 */
+    /** 强制丢弃弹窗缓存并同步客户端；公开 API deleteCachedPanel 在面板打开时空操作，故走 Invoker。 */
     @Unique
     private static void vmd$forceDisposePanel(PanelSyncHandler psh) {
-        try {
-            Method disposeMethod = PanelSyncHandler.class.getDeclaredMethod("disposePanel");
-            disposeMethod.setAccessible(true);
-            disposeMethod.invoke(psh);
-            psh.sync(PanelSyncHandler.SYNC_DISPOSE);
-        } catch (Exception e) {
-            LOG.debug("Failed to dispose the cached filter panel", e);
-        }
+        ((PanelSyncHandlerInvoker) (Object) psh).invokeDisposePanel();
+        psh.sync(PanelSyncHandler.SYNC_DISPOSE);
     }
 
     @Unique
