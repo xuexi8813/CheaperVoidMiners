@@ -29,11 +29,14 @@ public class CheaperVoidMiners {
 
     /**
      * FML 默认握手不拒绝只在客户端安装的模组。本模组的 MTE 复用 GT 方块 ID，
-     * 也不会触发 ID 映射拒连，因此显式要求两端安装。
+     * 也不会触发 ID 映射拒连，因此显式要求两端安装同版本。
      */
     @NetworkCheckHandler
     public boolean checkModList(Map<String, String> remoteModList, Side side) {
-        return remoteModList.containsKey(MODID);
+        // remoteModList 为对端 modid→version 映射（side=对端侧），版本取自 Tags.VERSION——与构建产物
+        // mcmod.info 的 ${modVersion} 同源；版本不符直接拒绝（fail fast，无兜底）。单机内嵌连接的握手
+        // 仍会调用本方法，但两端同 JVM 同版本，恒通过。
+        return Tags.VERSION.equals(remoteModList.get(MODID));
     }
 
     @Mod.EventHandler
