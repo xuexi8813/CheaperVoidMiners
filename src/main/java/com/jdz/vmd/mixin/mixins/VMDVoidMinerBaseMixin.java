@@ -29,6 +29,8 @@ import com.jdz.vmd.common.tileentities.ExVoidMinerFilter.Operation;
 import com.jdz.vmd.common.tileentities.ExVoidMinerFilter.View;
 import com.jdz.vmd.common.tileentities.MTEVoidMinerEXBase;
 import com.jdz.vmd.common.tileentities.VoidOreTableHelper;
+import com.jdz.vmd.mixin.ExOverrideRefreshPolicy;
+import com.jdz.vmd.mixin.ExOverrideRefreshPolicy.Action;
 
 import bwcrossmod.galacticgreg.MTEVoidMinerBase;
 import bwcrossmod.galacticgreg.VoidMinerUtility;
@@ -111,13 +113,23 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     @Unique
     private boolean vmd$batchSelectionEmpty;
 
-    /** The last raw EX marker; a blank abbreviation means a present but invalid marker. */
+    /**
+     * 最后一次成功生效的 EX marker（null=从未成功或已确认移除覆写）。仅在解析成功或确认移除时更新；
+     * 解析失败与槽位空窗期间保持原值，保证 GUI 覆写文本与真实状态一致。
+     */
     @Unique
     private String vmd$exMarker;
 
     /** Session-only counter for rejected EX filter actions; drives a corrective snapshot push; not persisted. */
     @Unique
     private int vmd$exFilterSyncEpoch = 0;
+
+    /**
+     * EX 空窗去抖与解析失败节流重试的状态机（见 {@link ExOverrideRefreshPolicy}）。实例级会话态，
+     * 不持久化（重启后按 NBT 与槽位内容重建）；字段挂在 TE 实例上，机器实例之间互不共享。
+     */
+    @Unique
+    private ExOverrideRefreshPolicy vmd$refreshPolicy = new ExOverrideRefreshPolicy();
 
     // endregion
 
@@ -232,6 +244,8 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     @Unique
     private void vmd$resolveExDropMap(String marker) {
         dimensionDef = DimensionDef.getDefForWorld(getBaseMetaTileEntity().getWorld());
+        final long nowTick = getBaseMetaTileEntity().getWorld()
+            .getTotalWorldTime();
         String target = marker == null ? null : DimensionHelper.ABBR_TO_INTERNAL.get(marker);
         if (target != null && vmd$tryApplyExDropMap(target)) {
             canVoidMine = true;
@@ -239,24 +253,38 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
             vmd$lastDimOverride = marker;
             vmd$warning = "";
             vmd$exFilter = new ExVoidMinerFilter(++vmd$exRevision, dropMap.getOres());
+            vmd$refreshPolicy.onResolveResult(marker, true, nowTick);
             return;
         }
         if (marker != null && vmd$exFilter != null) {
-            // 解析失败但已有旧表：整体保留旧表与 revision，不静默换表。
+            // 解析失败但已有旧表：整体保留旧表与 revision，不静默换表；同时进入节流重试态——
+            // 不再写 vmd$exMarker（旧实现失败即记录 marker，导致本会话永不重试而锁死），同一
+            // marker 每 ExOverrideRefreshPolicy.RETRY_INTERVAL_TICKS 重试一次；连续 MAX_RESOLVE_
+            // FAILURES 次失败后 GIVE_UP 静默（矿表为启动期静态数据，配置性缺失重试必然失败）。
             String reason = target == null ? "unknown override abbreviation" : "empty or weightless distribution";
             GTUtility.ItemId[] keptOres = dropMap == null ? null : dropMap.getOres();
+            // 先反馈结果取计数，再打日志：本条即该次失败的进度记录，达上限的那条同时是停止自动重试的总结。
+            final int failedCount = vmd$refreshPolicy.onResolveResult(marker, false, nowTick);
+            final String retryStatus = failedCount >= ExOverrideRefreshPolicy.MAX_RESOLVE_FAILURES
+                ? failedCount + "/"
+                    + ExOverrideRefreshPolicy.MAX_RESOLVE_FAILURES
+                    + " - limit reached, automatic retry stopped until the marker changes"
+                : failedCount + "/" + ExOverrideRefreshPolicy.MAX_RESOLVE_FAILURES;
             VMD$LOG.debug(
-                "EX override '{}' failed to resolve ({}); keeping table '{}' with {} rows at revision {}",
+                "EX override '{}' failed to resolve ({}); keeping table '{}' with {} rows at revision {}, retry {}",
                 marker,
                 reason,
                 vmd$lastDimOverride,
                 keptOres == null ? 0 : keptOres.length,
-                vmd$exRevision);
-            // 记录 marker 已处理，避免 refresh 每 tick 重解析刷日志。
-            vmd$exMarker = marker;
+                vmd$exRevision,
+                retryStatus);
             return;
         }
-        // 无覆写或首次构建失败：回退到机器实际维度矿表或空表。
+        // 到达此分支仅两种情况：
+        // 1. marker == null 且空窗去抖期满（vmd$readExMarker 连续 NULL_MARKER_DEBOUNCE_TICKS 为 null）：
+        // 确认移除覆写，仅此时才更新镜像状态（exMarker/lastDimOverride/warning）。
+        // 2. exFilter == null 的首次构建失败：保持加载时的镜像状态原值不变（失败期间镜像不更新），
+        // 并进入节流重试态；exFilter 仍建为实际维度表/空表，保证 GUI 齿轮与过滤弹窗可用。
         dropMap = null;
         extraDropMap = null;
         totalWeight = 0;
@@ -264,10 +292,13 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
         canVoidMine = canMineActualDimension;
         if (canMineActualDimension) vmd$tryApplyExDropMap(dimensionDef.getDimensionName());
 
-        vmd$exMarker = marker;
-        vmd$lastDimOverride = "None";
-        vmd$warning = marker == null ? "" : dropMap != null ? "vmd.gui.override.failed" : "vmd.gui.override.error";
+        if (marker == null) {
+            vmd$exMarker = null;
+            vmd$lastDimOverride = "None";
+            vmd$warning = "";
+        }
         vmd$exFilter = new ExVoidMinerFilter(++vmd$exRevision, dropMap == null ? null : dropMap.getOres());
+        vmd$refreshPolicy.onResolveResult(marker, false, nowTick);
     }
 
     /** Applies a mineable distribution; an extra-only dimension uses a local base without registering it in GT. */
@@ -290,11 +321,19 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
         return true;
     }
 
-    /** Updates on initial use or controller-slot change even when checkProcessing is not running. */
+    /**
+     * Updates on initial use or controller-slot change even when checkProcessing is not running.
+     * 换表决策（空窗去抖/失败节流/稳态幂等）全部交给 {@link ExOverrideRefreshPolicy}；此处只负责
+     * 读取 marker 与执行 RESOLVE 动作。
+     */
     @Unique
     private void vmd$refreshExDropMap() {
         String marker = vmd$readExMarker();
-        if (vmd$exFilter == null || !Objects.equals(vmd$exMarker, marker)) vmd$resolveExDropMap(marker);
+        final long nowTick = getBaseMetaTileEntity().getWorld()
+            .getTotalWorldTime();
+        if (vmd$refreshPolicy.onRefresh(vmd$exFilter == null, vmd$exMarker, marker, nowTick) == Action.RESOLVE) {
+            vmd$resolveExDropMap(marker);
+        }
     }
 
     /** 读取控制器槽位中维度方块的维度缩写；变化时更新 {@link #vmd$lastDimOverride} 并清零 totalWeight。 */
