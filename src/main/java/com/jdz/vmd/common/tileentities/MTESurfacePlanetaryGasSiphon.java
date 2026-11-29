@@ -320,12 +320,13 @@ public class MTESurfacePlanetaryGasSiphon extends MTEExtendedPowerMultiBlockBase
 
     @Override
     protected void runMachine(IGregTechTileEntity tile, long tick) {
-        // Retry after the base has revalidated the structure, even if the controller is disabled.
+        // 先让基类跑机（结构校验在 onPostTick 先行阶段完成），再重试排水：控制器禁用时排水照常；
+        // pending 非空期间配方检查以 FLUID_OUTPUT_FULL 失败，排空后下一 tick 才启动新配方。
+        super.runMachine(tile, tick);
         if (!pendingGas.isEmpty()) {
             drainPendingGas();
             if (pendingGas.isEmpty()) scheduleRecipeCheckImmediate();
         }
-        super.runMachine(tile, tick);
     }
 
     @Override
