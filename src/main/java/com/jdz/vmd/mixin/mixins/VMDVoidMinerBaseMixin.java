@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
@@ -123,6 +124,18 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     /** Session-only counter for rejected EX filter actions; drives a corrective snapshot push; not persisted. */
     @Unique
     private int vmd$exFilterSyncEpoch = 0;
+
+    /** EX 过滤 View 缓存：指纹不变时复用同一 View，消除弹窗每 tick 调 getExFilterView 的构建分配。 */
+    @Unique
+    private View vmd$cachedExFilterView;
+
+    /** 缓存构建时的 syncEpoch；revision 与 blacklist 已编码在 View 内，selected 以引用身份比对（EX 路径内容变更必换新引用）。 */
+    @Unique
+    private int vmd$cachedViewSyncEpoch;
+
+    /** 缓存构建时的 selected 引用。 */
+    @Unique
+    private ItemStackHandler vmd$cachedViewSelected;
 
     /**
      * EX 空窗去抖与解析失败节流重试的状态机（见 {@link ExOverrideRefreshPolicy}）。实例级会话态，
@@ -543,7 +556,23 @@ public abstract class VMDVoidMinerBaseMixin extends MTEEnhancedMultiBlockBase im
     public View vmd$getExFilterView() {
         if (!vmd$isEx() || !getBaseMetaTileEntity().isServerSide()) return View.EMPTY;
         vmd$refreshExDropMap();
-        return vmd$exFilter.view(selected, blacklist);
+        if (vmd$cachedExFilterView != null && vmd$cachedViewSyncEpoch == vmd$exFilterSyncEpoch
+            && vmd$cachedViewSelected == selected
+            && vmd$cachedExFilterView.revision == vmd$exRevision
+            && vmd$cachedExFilterView.blacklist == blacklist) {
+            return vmd$cachedExFilterView;
+        }
+        vmd$cachedExFilterView = vmd$exFilter.view(selected, blacklist);
+        vmd$cachedViewSyncEpoch = vmd$exFilterSyncEpoch;
+        vmd$cachedViewSelected = selected;
+        return vmd$cachedExFilterView;
+    }
+
+    /** 数据棒粘贴经 deserializeNBT 原地改写 selected 内容（引用不变），使 View 缓存失效。 */
+    @Inject(method = "pasteCopiedData", at = @At("RETURN"), require = 1, remap = false)
+    private void vmd$invalidateExFilterViewCache(EntityPlayer player, NBTTagCompound nbt,
+        CallbackInfoReturnable<Boolean> cir) {
+        vmd$cachedExFilterView = null;
     }
 
     @Unique
