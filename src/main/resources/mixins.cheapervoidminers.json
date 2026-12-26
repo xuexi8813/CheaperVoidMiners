@@ -13,6 +13,8 @@
     "VMDVoidMinerTerminalMixin",
     "VoidMinerOutputAccessor",
     "DrillProductionRecordInvoker",
+    "DroneFluidStatsMixin",
+    "DroneValueFormatMixin",
     "PanelSyncHandlerInvoker"
   ],
   "client": [],
